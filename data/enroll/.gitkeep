@@ -1,0 +1,12 @@
+Enrolment photos go here, one directory per employee code:
+
+    data/enroll/
+      E001/
+        front.jpg
+        left.jpg
+        right.jpg
+
+Then run: python -m raiku enroll --code E001
+
+The photo directories themselves are gitignored — face images are biometric
+data and must not be committed.

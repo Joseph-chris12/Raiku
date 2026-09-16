@@ -1,0 +1,18 @@
+# Core vision + numerics
+numpy>=1.24,<3
+opencv-python-headless>=4.9        # swap for opencv-python if you want cv2.imshow windows
+
+# Face detection + embeddings (SCRFD detector + ArcFace recogniser)
+insightface>=0.7.3
+onnxruntime>=1.17                  # use onnxruntime-gpu on an NVIDIA box
+
+# Web dashboard
+fastapi>=0.110
+uvicorn[standard]>=0.29
+jinja2>=3.1
+python-multipart>=0.0.9
+
+# Config
+pydantic>=2.6
+pydantic-settings>=2.2
+PyYAML>=6.0
