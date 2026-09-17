@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% block title %}Register a face — Raiku{% endblock %}
+{% block nav_reg %}active{% endblock %}
+
+{% block content %}
+<h1>Register a face</h1>
+<p class="sub">Add someone to the roster and capture a few angles of their face.</p>
+
+<div class="grid">
+  <div>
+    <div class="card">
+      <h2>1. Who is this?</h2>
+      <label for="code">Employee code</label>
+      <input type="text" id="code" placeholder="E001" autocomplete="off">
+      <label for="name">Full name</label>
+      <input type="text" id="name" placeholder="Ada Lovelace" autocomplete="off">
+      <label for="dept">Department <span style="font-weight:400;color:var(--muted)">(optional)</span></label>
+      <input type="text" id="dept" placeholder="Engineering" autocomplete="off">
+      <button class="primary" id="btn-start">Start camera</button>
+      <div class="msg" id="msg-person"></div>
+    </div>
+
+    <div class="card">
+      <h2>Tips for good recognition</h2>
+      <ul style="margin:0;padding-left:20px;color:var(--muted);font-size:14px">
+        <li>Capture all {{ poses|length }} angles — one photo generalises badly.</li>
+        <li>Keep your whole head in frame, with a little space around it.</li>
+        <li>Be the only person on camera.</li>
+        <li>Use the lighting the real camera will have.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div>
+    <div class="card">
+      <h2>2. Capture</h2>
+      <div class="stage">
+        <video id="video" playsinline muted></video>
+        <canvas id="overlay"></canvas>
+      </div>
+      <div class="pose" id="pose">Enter a code and name, then start the camera.</div>
+      <div class="row">
+        <button class="primary" id="btn-capture" disabled>Capture photo</button>
+        <button id="btn-finish" disabled>Finish registration</button>
+        <button id="btn-reset" disabled>Start over</button>
+      </div>
+      <div class="msg" id="msg-capture"></div>
+      <div class="shots" id="shots"></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const POSES = {{ poses|tojson }};
+const video = document.getElementById("video");
+const overlay = document.getElementById("overlay");
+const shots = document.getElementById("shots");
+const poseEl = document.getElementById("pose");
+const msgPerson = document.getElementById("msg-person");
+const msgCapture = document.getElementById("msg-capture");
+const btnStart = document.getElementById("btn-start");
+const btnCapture = document.getElementById("btn-capture");
+const btnFinish = document.getElementById("btn-finish");
+const btnReset = document.getElementById("btn-reset");
+
+let stream = null, employee = null, poseIndex = 0, captured = 0;
+
+function currentPose() {
+  return poseIndex < POSES.length
+    ? `Pose ${poseIndex + 1} of ${POSES.length}: ${POSES[poseIndex]}`
+    : `${captured} photo${captured === 1 ? "" : "s"} captured — you can finish, or add more.`;
+}
+
+btnStart.addEventListener("click", async () => {
+  const code = document.getElementById("code").value.trim();
+  const name = document.getElementById("name").value.trim();
+  const department = document.getElementById("dept").value.trim();
+  if (!code || !name) {
+    show(msgPerson, "A code and a name are both required.", "bad");
+    return;
+  }
+
+  btnStart.disabled = true;
+  try {
+    employee = await api("/api/employees", {
+      method: "POST",
+      body: JSON.stringify({ code, name, department }),
+    });
+    show(msgPerson, employee.created
+      ? `Added ${employee.name} (${employee.code}).`
+      : `${employee.name} already exists with ${employee.templates} photo(s) — new captures will be added.`,
+      employee.created ? "ok" : "warn");
+
+    stream = await startCamera(video);
+    btnCapture.disabled = false;
+    btnReset.disabled = false;
+    btnFinish.disabled = employee.templates === 0;
+    captured = employee.templates;
+    poseEl.textContent = currentPose();
+  } catch (err) {
+    show(msgPerson, err.message, "bad");
+    btnStart.disabled = false;
+  }
+});
+
+function drawBox(face) {
+  const ctx = overlay.getContext("2d");
+  overlay.width = face.width;
+  overlay.height = face.height;
+  ctx.clearRect(0, 0, overlay.width, overlay.height);
+  const [x1, y1, x2, y2] = face.bbox;
+  ctx.strokeStyle = "#22c55e";
+  ctx.lineWidth = Math.max(2, face.width / 200);
+  ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+  setTimeout(() => ctx.clearRect(0, 0, overlay.width, overlay.height), 900);
+}
+
+btnCapture.addEventListener("click", async () => {
+  const image = captureFrame(video);
+  if (!image) { show(msgCapture, "The camera is not ready yet.", "warn"); return; }
+
+  btnCapture.disabled = true;
+  clearMsg(msgCapture);
+  try {
+    const label = POSES[poseIndex] || `extra ${captured + 1}`;
+    const face = await api("/api/register/capture", {
+      method: "POST",
+      body: JSON.stringify({ code: employee.code, image, label }),
+    });
+    drawBox(face);
+
+    const thumb = document.createElement("img");
+    thumb.src = image;
+    thumb.className = "shot";
+    thumb.title = label;
+    shots.appendChild(thumb);
+
+    captured = face.templates;
+    poseIndex = Math.min(poseIndex + 1, POSES.length);
+    poseEl.textContent = currentPose();
+    btnFinish.disabled = false;
+    show(msgCapture, `Face found (${face.size_px}px). ${captured} photo(s) stored.`, "ok");
+  } catch (err) {
+    // Rejected shots are expected — tell the user what to change.
+    show(msgCapture, err.message, "bad");
+  } finally {
+    btnCapture.disabled = false;
+  }
+});
+
+btnFinish.addEventListener("click", async () => {
+  btnFinish.disabled = true;
+  try {
+    const result = await api("/api/register/finish", {
+      method: "POST",
+      body: JSON.stringify({ code: employee.code, name: employee.name }),
+    });
+    show(msgCapture,
+      `${result.name} registered with ${result.templates} photo(s). ` +
+      `Gallery now holds ${result.gallery_templates}. Open "Live camera" to test it.`, "ok");
+    stopCamera(stream);
+    btnCapture.disabled = true;
+    poseEl.textContent = "Registration complete.";
+  } catch (err) {
+    show(msgCapture, err.message, "bad");
+    btnFinish.disabled = false;
+  }
+});
+
+btnReset.addEventListener("click", async () => {
+  if (!employee) return;
+  if (!confirm(`Delete all face photos for ${employee.name} and start again?`)) return;
+  try {
+    await api(`/api/register/${encodeURIComponent(employee.code)}`, { method: "DELETE" });
+    shots.innerHTML = "";
+    captured = 0; poseIndex = 0;
+    poseEl.textContent = currentPose();
+    btnFinish.disabled = true;
+    show(msgCapture, "Photos deleted. Capture again.", "warn");
+  } catch (err) {
+    show(msgCapture, err.message, "bad");
+  }
+});
+
+window.addEventListener("beforeunload", () => stopCamera(stream));
+</script>
+{% endblock %}

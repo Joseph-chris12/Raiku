@@ -75,6 +75,26 @@ attendance:
   save_snapshots: true
   snapshot_dir: data/snapshots
 
+web:
+  # Loopback only. This app has no login and stores biometric data, so do not
+  # bind it to 0.0.0.0 without putting your own authentication in front.
+  # Browsers also only allow camera access on localhost or HTTPS, so a LAN
+  # address will fail to get a video stream anyway.
+  host: 127.0.0.1
+  port: 8000
+  # Recorded as the camera name for sightings made through the browser.
+  camera_name: web
+  location: web kiosk
+  # Frames are downscaled to this before detection.
+  resize_long_edge: 640
+  max_upload_bytes: 8388608
+  # Angles the registration page walks you through.
+  capture_poses:
+    - Look straight at the camera
+    - Turn your head slightly left
+    - Turn your head slightly right
+    - Tilt your chin down a little
+
 storage:
   db_path: data/db/raiku.sqlite3
   gallery_path: data/gallery.npz

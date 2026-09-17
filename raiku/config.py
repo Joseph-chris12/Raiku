@@ -152,6 +152,33 @@ class StorageConfig(BaseModel):
     enroll_dir: Path = Path("data/enroll")
 
 
+class WebConfig(BaseModel):
+    """The browser-based enrolment and live-test app."""
+
+    # Loopback by default. This app has no authentication and handles
+    # biometric data, so it must not be exposed to a network as it stands.
+    host: str = "127.0.0.1"
+    port: int = 8000
+    # The camera name recorded against sightings made through the browser.
+    camera_name: str = "web"
+    location: str = "web kiosk"
+    # Frames are downscaled to this before detection. Smaller is faster, and
+    # a webcam at arm's length has a big face in frame anyway.
+    resize_long_edge: int = 640
+    # Reject oversized uploads before decoding them.
+    max_upload_bytes: int = 8 * 1024 * 1024
+    # Poses the registration page walks the user through. More angles enrolled
+    # means better recognition from a camera that is not at eye level.
+    capture_poses: list[str] = Field(
+        default_factory=lambda: [
+            "Look straight at the camera",
+            "Turn your head slightly left",
+            "Turn your head slightly right",
+            "Tilt your chin down a little",
+        ]
+    )
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="RAIKU_",
@@ -164,6 +191,7 @@ class Settings(BaseSettings):
     recognition: RecognitionConfig = Field(default_factory=RecognitionConfig)
     attendance: AttendanceConfig = Field(default_factory=AttendanceConfig)
     storage: StorageConfig = Field(default_factory=StorageConfig)
+    web: WebConfig = Field(default_factory=WebConfig)
 
     @property
     def enabled_cameras(self) -> list[CameraConfig]:

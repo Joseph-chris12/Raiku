@@ -31,6 +31,41 @@ logger = logging.getLogger(__name__)
 
 
 @dataclass
+class FaceOutcome:
+    """What happened to one face in one frame — enough to render it."""
+
+    bbox: tuple[int, int, int, int]
+    similarity: float
+    employee_id: int | None = None
+    employee_code: str | None = None
+    employee_name: str | None = None
+    # Votes this face's track has gathered, and how many it needs. Surfacing
+    # this is what makes the "why hasn't it logged me yet" question answerable.
+    votes: int = 0
+    votes_required: int = 0
+    # The track reached the vote threshold on this frame.
+    confirmed: bool = False
+    # An attendance row was actually written (not suppressed by cooldown).
+    recorded: bool = False
+
+    @property
+    def known(self) -> bool:
+        return self.employee_id is not None
+
+
+@dataclass
+class FrameResult:
+    """Everything one frame produced."""
+
+    # Dimensions of the frame that was analysed, after any resize. Bounding
+    # boxes are in these coordinates, so a client can scale them to its canvas.
+    width: int
+    height: int
+    faces: list[FaceOutcome] = field(default_factory=list)
+    recorded: int = 0
+
+
+@dataclass
 class PipelineStats:
     frames: int = 0
     faces: int = 0
@@ -79,6 +114,7 @@ class AttendancePipeline:
             ttl_seconds=settings.recognition.track_ttl_seconds,
         )
         self.stats = PipelineStats()
+        self._employee_cache: dict[int, object] = {}
         self._stop = False
 
     def request_stop(self, *_: object) -> None:
@@ -88,12 +124,15 @@ class AttendancePipeline:
 
     # ----- per-frame work --------------------------------------------------
 
-    def process_frame(self, frame: np.ndarray, now: datetime | None = None) -> int:
-        """Run one frame end to end. Returns attendance rows written."""
+    def process_frame(
+        self, frame: np.ndarray, now: datetime | None = None
+    ) -> FrameResult:
+        """Run one frame end to end and describe what happened to each face."""
         now = now or datetime.now()
         self.stats.frames += 1
 
         frame = resize_long_edge(frame, self.camera.resize_long_edge)
+        height, width = frame.shape[:2]
         detections = self.engine.detect(frame)
         self.stats.faces += len(detections)
 
@@ -108,15 +147,50 @@ class AttendancePipeline:
         # Votes are keyed off wall-clock seconds so track TTL means what it says.
         confirmed = self.tracker.update(scored, now=now.timestamp())
         self.stats.confirmations += len(confirmed)
+        confirmed_by_bbox = {c.bbox: c for c in confirmed}
 
-        written = 0
-        for identity in confirmed:
-            crop = next(
-                (d.crop(frame) for d in detections if d.bbox == identity.bbox), None
+        result = FrameResult(width=width, height=height)
+        for det, (bbox, match) in zip(detections, scored, strict=True):
+            outcome = FaceOutcome(
+                bbox=bbox,
+                similarity=match.similarity,
+                votes_required=rec.votes_required,
             )
-            if self._record(identity.employee_id, identity.similarity, now, crop):
-                written += 1
-        return written
+
+            track = self.tracker.track_for_bbox(bbox)
+            leader = track.leader() if track else None
+            if leader is not None:
+                outcome.votes = leader[1]
+
+            identity = confirmed_by_bbox.get(bbox)
+            # A confirmed track is more authoritative than this single frame.
+            employee_id = identity.employee_id if identity else match.employee_id
+            if employee_id is not None:
+                self._describe(outcome, employee_id)
+
+            if identity is not None:
+                outcome.confirmed = True
+                outcome.recorded = self._record(
+                    identity.employee_id, identity.similarity, now, det.crop(frame)
+                )
+                if outcome.recorded:
+                    result.recorded += 1
+
+            result.faces.append(outcome)
+        return result
+
+    def _describe(self, outcome: FaceOutcome, employee_id: int) -> None:
+        """Attach the employee's identity to an outcome, via a small cache.
+
+        Without the cache this is a database round trip per face per frame.
+        """
+        if employee_id not in self._employee_cache:
+            self._employee_cache[employee_id] = self.db.get_employee_by_id(employee_id)
+        employee = self._employee_cache[employee_id]
+        outcome.employee_id = employee_id
+        if employee is not None:
+            outcome.employee_code = employee.employee_code
+            outcome.employee_name = employee.name
 
     def _record(
         self,

@@ -109,10 +109,20 @@ def _parse(value: str) -> datetime:
 class Database:
     """All persistence for the system."""
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, check_same_thread: bool = True) -> None:
+        """Open the database.
+
+        ``check_same_thread=False`` lets one connection serve a web server's
+        threadpool. Callers that do this must serialise their own writes; the
+        web app holds a lock around every request that touches the pipeline.
+        """
         self.path = path
         path.parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(path, detect_types=sqlite3.PARSE_DECLTYPES)
+        self.conn = sqlite3.connect(
+            path,
+            detect_types=sqlite3.PARSE_DECLTYPES,
+            check_same_thread=check_same_thread,
+        )
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
         # WAL lets a report run while the camera loop is writing.

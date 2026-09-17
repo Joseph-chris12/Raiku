@@ -18,7 +18,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from raiku.attendance import Status, format_hours
-from raiku.config import Settings, load_settings
+from raiku.config import Settings, WebConfig, load_settings
 from raiku.db import Database, DayReport
 from raiku.enroll import enrol_images, rebuild_gallery
 from raiku.gallery import Gallery
@@ -244,6 +244,40 @@ def cmd_export(args: argparse.Namespace, settings: Settings) -> int:
     return 0
 
 
+def cmd_serve(args: argparse.Namespace, settings: Settings) -> int:
+    """Run the browser app for registering faces and testing recognition."""
+    try:
+        import uvicorn
+
+        from raiku.web import create_app
+    except ImportError:
+        print(
+            "error: the web app needs extra packages — pip install -r requirements.txt",
+            file=sys.stderr,
+        )
+        return 1
+
+    host = args.host or settings.web.host
+    port = args.port or settings.web.port
+    if host not in ("127.0.0.1", "localhost"):
+        # Worth saying out loud: this app has no login and holds biometric data.
+        print(
+            f"warning: serving on {host} exposes an unauthenticated app that stores\n"
+            "         face data. Use 127.0.0.1 unless it sits behind your own auth.",
+            file=sys.stderr,
+        )
+
+    print(f"\n  Raiku is running at http://localhost:{port}\n")
+    print(f"  Register a face   http://localhost:{port}/register")
+    print(f"  Live camera       http://localhost:{port}/live")
+    print(f"  Today             http://localhost:{port}/\n")
+    print("  The browser only allows camera access on localhost or HTTPS,")
+    print("  so open the localhost URL rather than a LAN address.\n")
+
+    uvicorn.run(create_app(settings), host=host, port=port, log_level="info")
+    return 0
+
+
 def cmd_selftest(args: argparse.Namespace, settings: Settings) -> int:
     """Exercise the whole pipeline on synthetic frames — no camera, no models."""
     import tempfile
@@ -355,6 +389,11 @@ def build_parser() -> argparse.ArgumentParser:
     exp.add_argument("--to", dest="end", type=parse_day)
     exp.add_argument("--out", default="attendance.csv")
     exp.set_defaults(func=cmd_export)
+
+    srv = sub.add_parser("serve", help="run the browser app (register faces, test live)")
+    srv.add_argument("--host", help=f"bind address (default: {WebConfig().host})")
+    srv.add_argument("--port", type=int, help=f"port (default: {WebConfig().port})")
+    srv.set_defaults(func=cmd_serve)
 
     st = sub.add_parser("selftest", help="verify the install with no camera or models")
     st.set_defaults(func=cmd_selftest)

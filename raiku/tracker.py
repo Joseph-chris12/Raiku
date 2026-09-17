@@ -113,6 +113,17 @@ class FaceTracker:
             return best_track
         return self._new_track(bbox, now)
 
+    def track_for_bbox(self, bbox: BBox) -> Track | None:
+        """The track currently sitting on ``bbox``.
+
+        ``_assign`` writes the detection's box onto the track it continues, so
+        an exact match identifies it. Used to surface vote progress in the UI.
+        """
+        for track in self.tracks.values():
+            if track.bbox == bbox:
+                return track
+        return None
+
     def expire(self, now: float) -> None:
         """Forget tracks not seen for ``ttl_seconds``."""
         stale = [

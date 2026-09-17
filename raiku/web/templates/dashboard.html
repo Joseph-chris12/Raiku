@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}Today — Raiku{% endblock %}
+{% block nav_dash %}active{% endblock %}
+
+{% block content %}
+<h1>Attendance</h1>
+<p class="sub">Who has been recognised, and who has not.</p>
+
+<div class="card">
+  <div class="row" style="justify-content:space-between;margin-bottom:16px">
+    <div class="row">
+      <input type="date" id="date" value="{{ today }}" style="margin:0;width:auto">
+      <button id="btn-refresh">Refresh</button>
+    </div>
+    <a id="csv" href="/api/attendance.csv"><button>Download CSV</button></a>
+  </div>
+  <div class="stats" id="stats"></div>
+  <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);
+              font-size:13px;color:var(--muted);display:grid;gap:4px">
+    <div><span class="pill present">present</span> arrived before the shift's late cutoff</div>
+    <div><span class="pill late">late</span> arrived after the cutoff but within the shift</div>
+    <div><span class="pill absent">absent</span> on the roster, never seen by a camera</div>
+    <div><span class="pill incomplete">incomplete</span> seen, but clocked out less than
+      {{ min_session_minutes }} minutes after clocking in — a walk-past rather than a day's work.
+      A quick test in front of the webcam lands here, which is expected.</div>
+  </div>
+</div>
+
+<div class="card">
+  <div id="table"><div class="empty">Loading…</div></div>
+</div>
+
+<div class="card">
+  <h2>Roster</h2>
+  <div id="roster"><div class="empty">Loading…</div></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const dateInput = document.getElementById("date");
+
+function pill(status) {
+  return `<span class="pill ${status}">${status}</span>`;
+}
+
+async function loadAttendance() {
+  const day = dateInput.value;
+  document.getElementById("csv").href = `/api/attendance.csv?date=${day}`;
+  const data = await api(`/api/attendance?date=${day}`);
+
+  document.getElementById("stats").innerHTML = [
+    ["present", "Present"], ["late", "Late"],
+    ["absent", "Absent"], ["incomplete", "Incomplete"],
+  ].map(([k, label]) =>
+    `<div class="stat"><b>${data.summary[k] ?? 0}</b><span>${label}</span></div>`
+  ).join("");
+
+  const el = document.getElementById("table");
+  if (!data.rows.length) {
+    el.innerHTML = `<div class="empty">Nobody on the roster yet. Register a face to begin.</div>`;
+    return;
+  }
+  el.innerHTML = `<table>
+    <thead><tr><th>Code</th><th>Name</th><th>Department</th><th>Status</th>
+    <th>In</th><th>Out</th><th>Hours</th></tr></thead><tbody>
+    ${data.rows.map((r) => `<tr>
+      <td class="num">${r.code}</td><td>${r.name}</td><td>${r.department || "—"}</td>
+      <td>${pill(r.status)}</td>
+      <td class="num">${r.clock_in || "—"}</td>
+      <td class="num">${r.clock_out || "—"}</td>
+      <td class="num">${r.hours || "—"}</td>
+    </tr>`).join("")}
+    </tbody></table>`;
+}
+
+async function loadRoster() {
+  const people = await api("/api/employees");
+  const el = document.getElementById("roster");
+  if (!people.length) {
+    el.innerHTML = `<div class="empty">No employees yet.</div>`;
+    return;
+  }
+  el.innerHTML = `<table>
+    <thead><tr><th>Code</th><th>Name</th><th>Photos</th><th>Status</th><th></th></tr></thead><tbody>
+    ${people.map((p) => `<tr>
+      <td class="num">${p.code}</td><td>${p.name}</td>
+      <td class="num">${p.templates || `<span style="color:var(--bad)">none</span>`}</td>
+      <td>${p.active ? "active" : "inactive"}</td>
+      <td style="text-align:right">
+        <button data-code="${p.code}" data-active="${p.active}">
+          ${p.active ? "Deactivate" : "Reactivate"}
+        </button>
+      </td>
+    </tr>`).join("")}
+    </tbody></table>`;
+
+  el.querySelectorAll("button[data-code]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      await api(`/api/employees/${encodeURIComponent(b.dataset.code)}/active`, {
+        method: "POST",
+        body: JSON.stringify({ active: b.dataset.active !== "true" }),
+      });
+      refresh();
+    })
+  );
+}
+
+function refresh() { loadAttendance(); loadRoster(); }
+document.getElementById("btn-refresh").addEventListener("click", refresh);
+dateInput.addEventListener("change", loadAttendance);
+refresh();
+</script>
+{% endblock %}

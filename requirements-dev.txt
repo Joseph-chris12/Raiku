@@ -2,3 +2,4 @@
 pytest>=8.0
 pytest-cov>=5.0
 ruff>=0.4
+httpx2>=0.1          # starlette's TestClient transport, used by the web tests

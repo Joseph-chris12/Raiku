@@ -28,6 +28,42 @@ clocks in the wrong person.
 enough — the winner must also beat the best *other* employee by a margin.
 Without this, lookalikes and siblings become a coin flip.
 
+## Try it in a browser
+
+No CCTV camera needed — register your face with a laptop webcam and watch it
+clock you in.
+
+```bash
+python -m raiku serve
+```
+
+Then open **http://localhost:8000**:
+
+| Page | What it does |
+|---|---|
+| **Register a face** | Add someone, then capture four guided angles from the webcam. Each shot is checked immediately — a photo with no face, or with two people in it, is rejected with a reason rather than silently stored. |
+| **Live camera** | Streams frames to the recogniser a few times a second and draws a box per face: green for a confirmed match, amber while it is still gathering votes, red for someone not enrolled. |
+| **Today** | The attendance table, the roster, and a CSV download. |
+
+The live view is the clearest way to see the voting rule at work: a box reads
+`confirming 1/3`, then `2/3`, and only on the third consecutive match does
+anyone get clocked in.
+
+Testing it on yourself will show **incomplete** rather than **present** — you
+were in front of the camera for a second, not a working day. That is
+`min_session_minutes` doing its job; lower it in `config.yaml` if you want a
+quick wave to count.
+
+### Two things to know
+
+**Open `localhost`, not a LAN address.** Browsers only grant camera access in a
+secure context, so `http://192.168.1.x:8000` will load the page and then fail to
+get a video stream. Use `http://localhost:8000` or put it behind HTTPS.
+
+**There is no login.** The app stores biometric data and is bound to `127.0.0.1`
+for that reason. Do not expose it to a network without putting your own
+authentication in front of it.
+
 ## Quick start
 
 ```bash
@@ -172,6 +208,7 @@ Two details worth knowing:
 | `run [--camera] [--source]` | Watch a feed and record attendance |
 | `report [--date \| --from --to]` | Print attendance |
 | `export [--date \| --from --to] --out` | Write attendance to CSV |
+| `serve [--host] [--port]` | Run the browser app: register faces, test live |
 | `selftest` | Verify the install without a camera or models |
 
 Deactivating someone rebuilds the gallery immediately, so a departed employee
@@ -181,7 +218,7 @@ stops being recognised at once while their past attendance stays intact.
 
 ```bash
 pip install -r requirements-dev.txt
-pytest                              # 108 tests, no GPU/camera/downloads needed
+pytest                              # 139 tests, no GPU/camera/downloads needed
 RAIKU_REAL_MODEL=1 pytest tests/test_real_model.py   # opt-in, downloads weights
 ruff check .
 ```
@@ -204,6 +241,7 @@ Layout:
 | `attendance.py` | Shift, lateness and work-hour rules (pure functions) |
 | `db.py` | SQLite schema and queries |
 | `pipeline.py` | Wires it together into the camera loop |
+| `web/` | FastAPI app: registration, live view, dashboard |
 | `cli.py` | Command-line interface |
 
 On a live RTSP stream a background thread drains the camera and keeps only the
@@ -219,6 +257,8 @@ dropped, because a recording has no real-time to fall behind.
   important gap to close before using it for payroll.
 - **One camera per process.** Run one process per camera for now; they share
   the database safely via SQLite's WAL mode.
+- **The web app has no authentication** and is intended for enrolment and
+  testing on a local machine, not as a production kiosk.
 - **Overnight shifts are not supported** — a shift must start and end on the
   same day.
 - Accuracy degrades with masks, heavy backlighting, and faces more than a few
