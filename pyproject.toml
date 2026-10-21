@@ -46,3 +46,10 @@ target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+# Notebooks follow different conventions to library code and are read top to
+# bottom: imports come after the sys.path setup that makes them importable,
+# plotting lines are deliberately compact, and print() formatting runs long.
+# Real bug-catchers (undefined names, unused variables) still apply.
+"*.ipynb" = ["E401", "E402", "E501", "E701", "E702", "I001", "B905"]

@@ -1,3 +1,9 @@
+# Notebooks — checkpoints, and executed copies, which can embed photos of
+# real people once DATASET_DIR points at your own staff. Strip outputs before
+# committing: jupyter nbconvert --clear-output --inplace <notebook>
+.ipynb_checkpoints/
+notebooks/*-executed.ipynb
+
 # Python
 __pycache__/
 *.py[cod]

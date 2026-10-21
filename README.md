@@ -64,6 +64,25 @@ get a video stream. Use `http://localhost:8000` or put it behind HTTPS.
 for that reason. Do not expose it to a network without putting your own
 authentication in front of it.
 
+## Understanding the model
+
+`notebooks/01_face_scanner_model.ipynb` opens up the recognition model and calibrates it
+with evidence instead of guesswork:
+
+```bash
+pip install -r requirements-dev.txt
+jupyter notebook notebooks/01_face_scanner_model.ipynb
+```
+
+It measures the things you actually need to set up a camera — **how large a face has to
+be** before recognition is reliable, **which conditions break it** (blur and sensor noise
+are far worse than low light), and **what threshold your own photos support**. Point
+`DATASET_DIR` at folders of your own staff photos and every number recalculates for your
+install.
+
+The notebook is committed without outputs: run it to generate them. Strip them again
+before committing, since the figures embed photographs of whoever you calibrated on.
+
 ## Quick start
 
 ```bash
@@ -242,6 +261,7 @@ Layout:
 | `db.py` | SQLite schema and queries |
 | `pipeline.py` | Wires it together into the camera loop |
 | `web/` | FastAPI app: registration, live view, dashboard |
+| `notebooks/` | Model analysis and threshold calibration |
 | `cli.py` | Command-line interface |
 
 On a live RTSP stream a background thread drains the camera and keeps only the
