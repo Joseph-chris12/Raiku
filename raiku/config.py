@@ -171,10 +171,10 @@ class WebConfig(BaseModel):
     # means better recognition from a camera that is not at eye level.
     capture_poses: list[str] = Field(
         default_factory=lambda: [
-            "Look straight at the camera",
-            "Turn your head slightly left",
-            "Turn your head slightly right",
-            "Tilt your chin down a little",
+            "Lihat lurus ke kamera",
+            "Tolehkan kepala sedikit ke kiri",
+            "Tolehkan kepala sedikit ke kanan",
+            "Tundukkan dagu sedikit",
         ]
     )
 

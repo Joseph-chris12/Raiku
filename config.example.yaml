@@ -90,10 +90,10 @@ web:
   max_upload_bytes: 8388608
   # Angles the registration page walks you through.
   capture_poses:
-    - Look straight at the camera
-    - Turn your head slightly left
-    - Turn your head slightly right
-    - Tilt your chin down a little
+    - Lihat lurus ke kamera
+    - Tolehkan kepala sedikit ke kiri
+    - Tolehkan kepala sedikit ke kanan
+    - Tundukkan dagu sedikit
 
 storage:
   db_path: data/db/raiku.sqlite3

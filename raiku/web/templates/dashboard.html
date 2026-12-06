@@ -1,38 +1,37 @@
 {% extends "base.html" %}
-{% block title %}Today — Raiku{% endblock %}
+{% block title %}Hari ini · Raiku{% endblock %}
 {% block nav_dash %}active{% endblock %}
 
 {% block content %}
-<h1>Attendance</h1>
-<p class="sub">Who has been recognised, and who has not.</p>
+<h1>Kehadiran</h1>
+<p class="sub">Siapa yang sudah dikenali kamera, dan siapa yang belum.</p>
 
 <div class="card">
-  <div class="row" style="justify-content:space-between;margin-bottom:16px">
+  <div class="row toolbar">
     <div class="row">
-      <input type="date" id="date" value="{{ today }}" style="margin:0;width:auto">
-      <button id="btn-refresh">Refresh</button>
+      <input type="date" id="date" value="{{ today }}" aria-label="Tanggal">
+      <button id="btn-refresh">Muat ulang</button>
     </div>
-    <a id="csv" href="/api/attendance.csv"><button>Download CSV</button></a>
+    <a id="csv" class="button" href="/api/attendance.csv">Unduh CSV</a>
   </div>
   <div class="stats" id="stats"></div>
-  <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);
-              font-size:13px;color:var(--muted);display:grid;gap:4px">
-    <div><span class="pill present">present</span> arrived before the shift's late cutoff</div>
-    <div><span class="pill late">late</span> arrived after the cutoff but within the shift</div>
-    <div><span class="pill absent">absent</span> on the roster, never seen by a camera</div>
-    <div><span class="pill incomplete">incomplete</span> seen, but clocked out less than
-      {{ min_session_minutes }} minutes after clocking in — a walk-past rather than a day's work.
-      A quick test in front of the webcam lands here, which is expected.</div>
+  <div class="legend">
+    <div><span class="pill present">Hadir</span><span>tiba sebelum batas telat shift.</span></div>
+    <div><span class="pill late">Telat</span><span>tiba setelah batas telat, tetapi masih dalam jam shift.</span></div>
+    <div><span class="pill absent">Alpa</span><span>ada di daftar karyawan, tidak pernah terlihat kamera.</span></div>
+    <div><span class="pill incomplete">Belum lengkap</span><span>terlihat, tetapi absen keluar kurang dari
+      {{ min_session_minutes }} menit setelah masuk, jadi hanya lewat dan bukan satu hari kerja.
+      Uji cepat di depan webcam masuk ke sini, dan itu wajar.</span></div>
   </div>
 </div>
 
 <div class="card">
-  <div id="table"><div class="empty">Loading…</div></div>
+  <div id="table"><div class="empty">Memuat…</div></div>
 </div>
 
 <div class="card">
-  <h2>Roster</h2>
-  <div id="roster"><div class="empty">Loading…</div></div>
+  <h2>Daftar karyawan</h2>
+  <div id="roster"><div class="empty">Memuat…</div></div>
 </div>
 {% endblock %}
 
@@ -40,67 +39,108 @@
 <script>
 const dateInput = document.getElementById("date");
 
+const STATUS_LABEL = {
+  present: "Hadir", late: "Telat", absent: "Alpa", incomplete: "Belum lengkap",
+};
+
+// Values from the API are employee-supplied text: escape before putting in HTML.
+function esc(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (c) => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+  ));
+}
+
 function pill(status) {
-  return `<span class="pill ${status}">${status}</span>`;
+  return `<span class="pill ${esc(status)}">${esc(STATUS_LABEL[status] || status)}</span>`;
+}
+
+// Error block with a retry button. The message goes in via textContent.
+function showLoadError(el, message, retry) {
+  el.textContent = "";
+  const box = document.createElement("div");
+  box.className = "msg bad";
+  box.textContent = message;
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.textContent = "Coba lagi";
+  btn.addEventListener("click", retry);
+  el.append(box, btn);
 }
 
 async function loadAttendance() {
+  const el = document.getElementById("table");
   const day = dateInput.value;
   document.getElementById("csv").href = `/api/attendance.csv?date=${day}`;
-  const data = await api(`/api/attendance?date=${day}`);
-
-  document.getElementById("stats").innerHTML = [
-    ["present", "Present"], ["late", "Late"],
-    ["absent", "Absent"], ["incomplete", "Incomplete"],
-  ].map(([k, label]) =>
-    `<div class="stat"><b>${data.summary[k] ?? 0}</b><span>${label}</span></div>`
-  ).join("");
-
-  const el = document.getElementById("table");
-  if (!data.rows.length) {
-    el.innerHTML = `<div class="empty">Nobody on the roster yet. Register a face to begin.</div>`;
+  let data;
+  try {
+    data = await api(`/api/attendance?date=${day}`);
+  } catch (err) {
+    document.getElementById("stats").innerHTML = "";
+    showLoadError(el, err.message, loadAttendance);
     return;
   }
-  el.innerHTML = `<table>
-    <thead><tr><th>Code</th><th>Name</th><th>Department</th><th>Status</th>
-    <th>In</th><th>Out</th><th>Hours</th></tr></thead><tbody>
+
+  document.getElementById("stats").innerHTML = [
+    "present", "late", "absent", "incomplete",
+  ].map((k) =>
+    `<div class="stat"><b>${esc(data.summary[k] ?? 0)}</b><span>${STATUS_LABEL[k]}</span></div>`
+  ).join("");
+
+  if (!data.rows.length) {
+    el.innerHTML = `<div class="empty">Belum ada karyawan di daftar. Daftarkan wajah untuk memulai.</div>`;
+    return;
+  }
+  el.innerHTML = `<div class="table-wrap"><table>
+    <thead><tr><th>Kode</th><th>Nama</th><th>Departemen</th><th>Status</th>
+    <th>Masuk</th><th>Keluar</th><th>Jam</th></tr></thead><tbody>
     ${data.rows.map((r) => `<tr>
-      <td class="num">${r.code}</td><td>${r.name}</td><td>${r.department || "—"}</td>
+      <td class="num">${esc(r.code)}</td><td>${esc(r.name)}</td><td>${esc(r.department || "–")}</td>
       <td>${pill(r.status)}</td>
-      <td class="num">${r.clock_in || "—"}</td>
-      <td class="num">${r.clock_out || "—"}</td>
-      <td class="num">${r.hours || "—"}</td>
+      <td class="num">${esc(r.clock_in || "–")}</td>
+      <td class="num">${esc(r.clock_out || "–")}</td>
+      <td class="num">${esc(r.hours || "–")}</td>
     </tr>`).join("")}
-    </tbody></table>`;
+    </tbody></table></div>`;
 }
 
 async function loadRoster() {
-  const people = await api("/api/employees");
   const el = document.getElementById("roster");
-  if (!people.length) {
-    el.innerHTML = `<div class="empty">No employees yet.</div>`;
+  let people;
+  try {
+    people = await api("/api/employees");
+  } catch (err) {
+    showLoadError(el, err.message, loadRoster);
     return;
   }
-  el.innerHTML = `<table>
-    <thead><tr><th>Code</th><th>Name</th><th>Photos</th><th>Status</th><th></th></tr></thead><tbody>
+  if (!people.length) {
+    el.innerHTML = `<div class="empty">Belum ada karyawan.</div>`;
+    return;
+  }
+  el.innerHTML = `<div class="table-wrap"><table class="narrow">
+    <thead><tr><th>Kode</th><th>Nama</th><th>Foto</th><th>Status</th><th></th></tr></thead><tbody>
     ${people.map((p) => `<tr>
-      <td class="num">${p.code}</td><td>${p.name}</td>
-      <td class="num">${p.templates || `<span style="color:var(--bad)">none</span>`}</td>
-      <td>${p.active ? "active" : "inactive"}</td>
+      <td class="num">${esc(p.code)}</td><td>${esc(p.name)}</td>
+      <td class="num">${p.templates ? esc(p.templates) : `<span class="none">belum ada</span>`}</td>
+      <td>${p.active ? "aktif" : "nonaktif"}</td>
       <td style="text-align:right">
-        <button data-code="${p.code}" data-active="${p.active}">
-          ${p.active ? "Deactivate" : "Reactivate"}
+        <button data-code="${esc(p.code)}" data-active="${esc(p.active)}">
+          ${p.active ? "Nonaktifkan" : "Aktifkan lagi"}
         </button>
       </td>
     </tr>`).join("")}
-    </tbody></table>`;
+    </tbody></table></div>`;
 
   el.querySelectorAll("button[data-code]").forEach((b) =>
     b.addEventListener("click", async () => {
-      await api(`/api/employees/${encodeURIComponent(b.dataset.code)}/active`, {
-        method: "POST",
-        body: JSON.stringify({ active: b.dataset.active !== "true" }),
-      });
+      try {
+        await api(`/api/employees/${encodeURIComponent(b.dataset.code)}/active`, {
+          method: "POST",
+          body: JSON.stringify({ active: b.dataset.active !== "true" }),
+        });
+      } catch (err) {
+        showLoadError(el, err.message, loadRoster);
+        return;
+      }
       refresh();
     })
   );

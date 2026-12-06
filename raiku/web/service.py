@@ -37,26 +37,26 @@ class ImageError(ValueError):
 def decode_image(payload: str, max_bytes: int) -> np.ndarray:
     """Decode a data URL or bare base64 string into a BGR frame."""
     if not payload:
-        raise ImageError("no image was sent")
+        raise ImageError("Tidak ada gambar yang dikirim.")
 
     if payload.startswith("data:"):
         _, _, payload = payload.partition(",")
 
     # Base64 inflates by 4/3; check before allocating the decoded buffer.
     if len(payload) > max_bytes * 4 // 3:
-        raise ImageError("image is too large")
+        raise ImageError("Gambar terlalu besar.")
 
     try:
         raw = base64.b64decode(payload, validate=True)
     except (binascii.Error, ValueError) as exc:
-        raise ImageError("image is not valid base64") from exc
+        raise ImageError("Gambar bukan base64 yang valid.") from exc
 
     if len(raw) > max_bytes:
-        raise ImageError("image is too large")
+        raise ImageError("Gambar terlalu besar.")
 
     frame = cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_COLOR)
     if frame is None:
-        raise ImageError("image could not be decoded")
+        raise ImageError("Gambar tidak bisa dibaca.")
     return frame
 
 
@@ -110,11 +110,12 @@ class RecognitionService:
         faces = self.engine.detect(frame)
         if not faces:
             raise ImageError(
-                "No face found. Move into better light and fill more of the frame."
+                "Wajah tidak ditemukan. Cari tempat yang lebih terang "
+                "dan dekatkan wajah sampai memenuhi bingkai."
             )
         if len(faces) > 1:
             raise ImageError(
-                f"{len(faces)} faces in shot. Make sure you are the only one on camera."
+                f"Ada {len(faces)} wajah di kamera. Pastikan hanya kamu yang terlihat."
             )
         return faces[0]
 

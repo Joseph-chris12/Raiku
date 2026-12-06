@@ -1,15 +1,24 @@
 /* Shared helpers: camera access, frame capture, and API calls. */
 
 async function api(path, options = {}) {
-  const res = await fetch(path, {
-    headers: { "Content-Type": "application/json" },
-    ...options,
-  });
+  let res;
+  try {
+    res = await fetch(path, {
+      headers: { "Content-Type": "application/json" },
+      ...options,
+    });
+  } catch {
+    throw new Error("Tidak bisa menghubungi server. Pastikan `python -m raiku serve` masih berjalan.");
+  }
   let body = null;
   try { body = await res.json(); } catch { /* empty or non-JSON response */ }
   if (!res.ok) {
-    // FastAPI puts validation messages in `detail`.
-    throw new Error(body?.detail || `${res.status} ${res.statusText}`);
+    // FastAPI sends a string for HTTPException but a list of objects for 422 validation.
+    const detail = body?.detail;
+    let message;
+    if (Array.isArray(detail)) message = detail.map((d) => d?.msg).filter(Boolean).join("; ");
+    else if (typeof detail === "string") message = detail;
+    throw new Error(message || `${res.status} ${res.statusText}`);
   }
   return body;
 }
@@ -19,23 +28,44 @@ async function api(path, options = {}) {
    which is confusing unless you say so explicitly. */
 function cameraUnavailableReason() {
   if (window.isSecureContext === false) {
-    return "The browser blocks camera access on an insecure origin. " +
-           "Open this page as http://localhost:8000 (not an IP address), or serve it over HTTPS.";
+    return "Browser memblokir kamera di alamat yang tidak aman. " +
+           "Buka halaman ini lewat http://localhost:8000 (bukan alamat IP), atau gunakan HTTPS.";
   }
   if (!navigator.mediaDevices?.getUserMedia) {
-    return "This browser does not support camera access.";
+    return "Browser ini tidak mendukung akses kamera.";
   }
   return null;
+}
+
+function cameraErrorMessage(err) {
+  switch (err?.name) {
+    case "NotAllowedError":
+    case "SecurityError":
+      return "Izin kamera ditolak. Izinkan akses kamera di pengaturan situs pada browser, lalu muat ulang halaman.";
+    case "NotFoundError":
+    case "OverconstrainedError":
+      return "Kamera tidak ditemukan. Pastikan kamera terhubung.";
+    case "NotReadableError":
+    case "AbortError":
+      return "Kamera sedang dipakai aplikasi lain. Tutup aplikasi itu, lalu coba lagi.";
+    default:
+      return `Kamera tidak bisa dibuka: ${err?.message || err}`;
+  }
 }
 
 async function startCamera(video) {
   const reason = cameraUnavailableReason();
   if (reason) throw new Error(reason);
 
-  const stream = await navigator.mediaDevices.getUserMedia({
-    video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
-    audio: false,
-  });
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
+      audio: false,
+    });
+  } catch (err) {
+    throw new Error(cameraErrorMessage(err));
+  }
   video.srcObject = stream;
   await video.play();
   return stream;
@@ -71,5 +101,5 @@ function clearMsg(el) {
 }
 
 function timeNow() {
-  return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  return new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
 }

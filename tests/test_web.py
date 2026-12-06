@@ -61,9 +61,9 @@ def test_decode_accepts_data_url_and_bare_base64():
 @pytest.mark.parametrize(
     "payload, limit, expected",
     [
-        ("", 10**6, "no image"),
-        ("!!!not base64!!!", 10**6, "valid base64"),
-        (base64.b64encode(b"not an image").decode(), 10**6, "could not be decoded"),
+        ("", 10**6, "Tidak ada gambar"),
+        ("!!!not base64!!!", 10**6, "base64 yang valid"),
+        (base64.b64encode(b"not an image").decode(), 10**6, "tidak bisa dibaca"),
     ],
 )
 def test_decode_rejects_bad_input(payload, limit, expected):
@@ -74,7 +74,7 @@ def test_decode_rejects_bad_input(payload, limit, expected):
 def test_decode_rejects_oversized_image():
     """An upload limit that rejects before allocating the decoded buffer."""
     url = as_data_url(np.full((40, 40, 3), 128, np.uint8))
-    with pytest.raises(ImageError, match="too large"):
+    with pytest.raises(ImageError, match="terlalu besar"):
         decode_image(url, max_bytes=10)
 
 
@@ -144,7 +144,7 @@ def test_capture_without_a_face_is_rejected_with_advice(client):
         "/api/register/capture", json={"code": "E001", "image": blank}
     )
     assert response.status_code == 422
-    assert "No face found" in response.json()["detail"]
+    assert "Wajah tidak ditemukan" in response.json()["detail"]
 
 
 def test_capture_for_unknown_employee_is_404(client):
@@ -161,7 +161,7 @@ def test_finish_requires_at_least_one_photo(client):
         "/api/register/finish", json={"code": "E001", "name": "Alice"}
     )
     assert response.status_code == 400
-    assert "at least one photo" in response.json()["detail"]
+    assert "minimal satu foto" in response.json()["detail"]
 
 
 def test_finish_builds_the_gallery(client):

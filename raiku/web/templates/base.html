@@ -1,19 +1,19 @@
 <!doctype html>
-<html lang="en">
+<html lang="id">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Raiku{% endblock %}</title>
 <link rel="stylesheet" href="/static/app.css">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>👁️</text></svg>">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23111111'/%3E%3Crect x='18' y='18' width='8' height='8' fill='%230047FF'/%3E%3C/svg%3E">
 </head>
 <body>
 <header>
   <nav>
-    <div class="brand">Raiku <span>attendance</span></div>
-    <a href="/"         class="{% block nav_dash %}{% endblock %}">Today</a>
-    <a href="/register" class="{% block nav_reg %}{% endblock %}">Register a face</a>
-    <a href="/live"     class="{% block nav_live %}{% endblock %}">Live camera</a>
+    <div class="brand"><b>Raiku</b><span>Presensi wajah</span></div>
+    <a href="/"         class="{% block nav_dash %}{% endblock %}">Hari ini</a>
+    <a href="/register" class="{% block nav_reg %}{% endblock %}">Daftarkan wajah</a>
+    <a href="/live"     class="{% block nav_live %}{% endblock %}">Kamera langsung</a>
   </nav>
 </header>
 <main>

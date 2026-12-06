@@ -1,41 +1,42 @@
 {% extends "base.html" %}
-{% block title %}Live camera — Raiku{% endblock %}
+{% block title %}Kamera langsung · Raiku{% endblock %}
 {% block nav_live %}active{% endblock %}
 
 {% block content %}
-<h1>Live camera</h1>
+<h1>Kamera langsung</h1>
 <p class="sub">
-  Frames go to the recogniser a few times a second. A face must be matched on
-  {{ votes_required }} consecutive frames before it is recorded — that is why a box can
-  say &ldquo;confirming&rdquo; for a moment before anyone is clocked in.
+  Gambar dari kamera dikirim ke pengenal wajah beberapa kali per detik. Wajah harus cocok
+  pada {{ votes_required }} frame berturut-turut sebelum dicatat, jadi sebuah kotak bisa
+  berlabel memastikan beberapa saat sebelum absen masuk tercatat.
 </p>
 
 <div class="grid">
   <div class="card">
+    <div class="telemetry"><span>Kamera // Peramban</span><span id="fps"></span></div>
     <div class="stage">
       <video id="video" playsinline muted></video>
       <canvas id="overlay"></canvas>
     </div>
     <div class="row" style="margin-top:14px">
-      <button class="primary" id="btn-toggle">Start camera</button>
-      <span id="fps" style="color:var(--muted);font-size:13px"></span>
+      <button class="primary" id="btn-toggle">Mulai kamera</button>
     </div>
-    <div class="msg" id="msg"></div>
+    <div class="msg" id="msg" aria-live="polite"></div>
   </div>
 
   <div>
     <div class="card">
-      <h2>Clock-ins this session</h2>
-      <div class="log" id="log"><div class="empty">Nobody recognised yet.</div></div>
+      <h2>Absen masuk sesi ini</h2>
+      <div class="log" id="log"><div class="empty">Belum ada yang dikenali.</div></div>
     </div>
     <div class="card">
-      <h2>How it is deciding</h2>
+      <h2>Cara keputusan dibuat</h2>
       <div style="font-size:14px;color:var(--muted)">
-        <div>Match threshold: <code>{{ threshold }}</code> cosine similarity</div>
-        <div>Votes required: <code>{{ votes_required }}</code> consecutive frames</div>
-        <div style="margin-top:10px">
-          A green box is a confirmed match. Amber is still gathering votes.
-          Red is a face that does not match anyone enrolled.
+        <div>Ambang kecocokan: <code>{{ threshold }}</code> kemiripan kosinus</div>
+        <div>Suara yang dibutuhkan: <code>{{ votes_required }}</code> frame berturut-turut</div>
+        <div class="legend">
+          <div><span class="swatch confirmed"></span><span>Kotak hijau: cocok dan sudah terkonfirmasi.</span></div>
+          <div><span class="swatch pending"></span><span>Kotak kuning: cocok, masih mengumpulkan suara.</span></div>
+          <div><span class="swatch unknown"></span><span>Kotak merah: wajah tidak cocok dengan siapa pun yang terdaftar.</span></div>
         </div>
       </div>
     </div>
@@ -52,13 +53,22 @@ const msg = document.getElementById("msg");
 const log = document.getElementById("log");
 const fpsEl = document.getElementById("fps");
 
+// Values from the API are employee-supplied text: escape before putting in HTML.
+function esc(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (c) => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+  ));
+}
+
 const INTERVAL_MS = 400;
 let stream = null, timer = null, busy = false, seen = new Set(), frames = 0, since = 0;
 
+// Box and label colours. Each label pairs a fill with a text colour that
+// clears 4.5:1, so the name stays readable over any video frame.
 const COLOURS = {
-  confirmed: "#22c55e",   // matched and recorded
-  pending:   "#f59e0b",   // matched, still gathering votes
-  unknown:   "#ef4444",   // not in the gallery
+  confirmed: { fill: "#047857", text: "#ffffff" },   // matched and confirmed
+  pending:   { fill: "#facc15", text: "#111111" },   // matched, still gathering votes
+  unknown:   { fill: "#c4161c", text: "#ffffff" },   // not in the gallery
 };
 
 function draw(result) {
@@ -72,29 +82,29 @@ function draw(result) {
     let colour, label;
     if (!face.known) {
       colour = COLOURS.unknown;
-      label = "Unknown";
+      label = "Tidak dikenal";
     } else if (face.confirmed || face.votes >= face.votes_required) {
       colour = COLOURS.confirmed;
       label = `${face.name} · ${face.similarity}`;
     } else {
       colour = COLOURS.pending;
-      label = `${face.name} · confirming ${face.votes}/${face.votes_required}`;
+      label = `${face.name} · memastikan ${face.votes}/${face.votes_required}`;
     }
 
     const lw = Math.max(2, result.width / 220);
     ctx.lineWidth = lw;
-    ctx.strokeStyle = colour;
+    ctx.strokeStyle = colour.fill;
     ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
 
-    ctx.font = `600 ${Math.max(13, result.width / 40)}px -apple-system, system-ui, sans-serif`;
+    ctx.font = `600 ${Math.max(13, result.width / 40)}px "IBM Plex Mono", ui-monospace, Consolas, monospace`;
     const pad = 6;
     const tw = ctx.measureText(label).width;
     const th = Math.max(18, result.width / 30);
     // Keep the label on screen when the face is near the top edge.
     const ty = y1 - th < 0 ? y2 : y1 - th;
-    ctx.fillStyle = colour;
+    ctx.fillStyle = colour.fill;
     ctx.fillRect(x1 - lw / 2, ty, tw + pad * 2, th);
-    ctx.fillStyle = "#08121f";
+    ctx.fillStyle = colour.text;
     ctx.fillText(label, x1 + pad - lw / 2, ty + th - pad);
   }
 }
@@ -102,7 +112,7 @@ function draw(result) {
 function note(face) {
   if (log.querySelector(".empty")) log.innerHTML = "";
   const row = document.createElement("div");
-  row.innerHTML = `<time>${timeNow()}</time><strong>${face.name}</strong> (${face.code}) clocked in`;
+  row.innerHTML = `<time>${timeNow()}</time><strong>${esc(face.name)}</strong> (${esc(face.code)}) absen masuk`;
   log.prepend(row);
 }
 
@@ -125,7 +135,7 @@ async function tick() {
     frames++;
     const elapsed = (performance.now() - since) / 1000;
     if (elapsed >= 1) {
-      fpsEl.textContent = `${(frames / elapsed).toFixed(1)} frames/s analysed`;
+      fpsEl.textContent = `${(frames / elapsed).toFixed(1)} frame/detik dianalisis`;
       frames = 0; since = performance.now();
     }
 
@@ -133,7 +143,7 @@ async function tick() {
       if (face.recorded) note(face);
       else if (face.confirmed && face.known && !seen.has(face.code)) {
         // Confirmed but not written: the cooldown is still running.
-        show(msg, `${face.name} already clocked in recently — cooldown is active.`, "warn");
+        show(msg, `${face.name} baru saja absen masuk. Masa tunggu masih berjalan.`, "warn");
       }
       if (face.confirmed && face.known) seen.add(face.code);
     }
@@ -149,7 +159,7 @@ btn.addEventListener("click", async () => {
     clearInterval(timer); timer = null;
     stopCamera(stream); stream = null;
     overlay.getContext("2d").clearRect(0, 0, overlay.width, overlay.height);
-    btn.textContent = "Start camera";
+    btn.textContent = "Mulai kamera";
     fpsEl.textContent = "";
     return;
   }
@@ -157,14 +167,14 @@ btn.addEventListener("click", async () => {
   try {
     const status = await api("/api/status");
     if (status.gallery_templates === 0) {
-      show(msg, "Nobody is registered yet — add a face first.", "warn");
+      show(msg, "Belum ada wajah terdaftar. Daftarkan wajah dulu.", "warn");
       btn.disabled = false;
       return;
     }
     stream = await startCamera(video);
     since = performance.now();
     timer = setInterval(tick, INTERVAL_MS);
-    btn.textContent = "Stop camera";
+    btn.textContent = "Hentikan kamera";
   } catch (err) {
     show(msg, err.message, "bad");
   } finally {

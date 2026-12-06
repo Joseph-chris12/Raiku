@@ -176,7 +176,7 @@ def create_app(
     def api_set_active(code: str, payload: ActiveIn, svc: Svc) -> dict:
         with svc.lock:
             if not svc.db.set_employee_active(code, payload.active):
-                raise HTTPException(404, f"no employee with code {code!r}")
+                raise HTTPException(404, f"Tidak ada karyawan dengan kode {code!r}.")
         # A deactivated employee must stop being recognised immediately.
         svc.reload_gallery()
         return {"code": code, "active": payload.active}
@@ -188,7 +188,7 @@ def create_app(
         with svc.lock:
             employee = svc.db.get_employee(payload.code)
         if employee is None:
-            raise HTTPException(404, f"no employee with code {payload.code!r}")
+            raise HTTPException(404, f"Tidak ada karyawan dengan kode {payload.code!r}.")
 
         try:
             frame = decode_image(payload.image, settings.web.max_upload_bytes)
@@ -203,10 +203,10 @@ def create_app(
         with svc.lock:
             employee = svc.db.get_employee(payload.code)
             if employee is None:
-                raise HTTPException(404, f"no employee with code {payload.code!r}")
+                raise HTTPException(404, f"Tidak ada karyawan dengan kode {payload.code!r}.")
             templates = svc.db.template_counts().get(employee.id, 0)
         if templates == 0:
-            raise HTTPException(400, "capture at least one photo before finishing")
+            raise HTTPException(400, "Ambil minimal satu foto sebelum menyelesaikan.")
 
         gallery = svc.reload_gallery()
         return {
@@ -222,7 +222,7 @@ def create_app(
         with svc.lock:
             employee = svc.db.get_employee(code)
             if employee is None:
-                raise HTTPException(404, f"no employee with code {code!r}")
+                raise HTTPException(404, f"Tidak ada karyawan dengan kode {code!r}.")
             removed = svc.db.clear_templates(employee.id)
         svc.reload_gallery()
         return {"code": code, "removed": removed}
@@ -284,7 +284,9 @@ def create_app(
         try:
             return date.fromisoformat(value)
         except ValueError as exc:
-            raise HTTPException(400, f"invalid date {value!r}, expected YYYY-MM-DD") from exc
+            raise HTTPException(
+                400, f"Tanggal {value!r} tidak valid, gunakan format YYYY-MM-DD."
+            ) from exc
 
     @app.get("/api/attendance")
     def api_attendance(svc: Svc, day: Annotated[str | None, Query(alias="date")] = None) -> dict:
