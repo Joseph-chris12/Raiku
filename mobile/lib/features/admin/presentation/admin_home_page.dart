@@ -48,6 +48,11 @@ class AdminHomePage extends ConsumerWidget {
               ),
               actions: [
                 IconButton(
+                  tooltip: 'Lokasi kantor',
+                  icon: const Icon(Icons.settings_outlined),
+                  onPressed: () => context.push('/admin/settings/office'),
+                ),
+                IconButton(
                   tooltip: 'Keluar',
                   icon: const Icon(Icons.logout),
                   onPressed: () =>
@@ -115,6 +120,7 @@ class _AttendanceTabState extends ConsumerState<_AttendanceTab> {
             'Kehadiran',
             sub: 'Siapa yang sudah absen, dan siapa yang belum.',
           ),
+          const _OfficeStatus(),
           RaikuCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -288,6 +294,85 @@ class _LedgerRow extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           StatusPill(row.status),
+        ],
+      ),
+    );
+  }
+}
+
+/// Kotak lokasi kantor: peringatan kuning bila belum diatur, ringkasan bila sudah.
+class _OfficeStatus extends ConsumerWidget {
+  const _OfficeStatus();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final office = ref.watch(authControllerProvider).user?.company.office;
+    void open() => context.push('/admin/settings/office');
+
+    if (office == null) {
+      return Container(
+        margin: const EdgeInsets.only(bottom: 16),
+        padding: const EdgeInsets.all(14),
+        decoration: Raiku.box(color: Raiku.signal),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Lokasi kantor belum diatur. Karyawan belum bisa absen sampai titik '
+              'kantor dan radiusnya diatur.',
+              style: TextStyle(
+                color: Raiku.ink,
+                fontWeight: FontWeight.w700,
+                fontSize: 14,
+              ),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: open,
+              icon: const Icon(Icons.place_outlined),
+              label: const Text('Atur lokasi kantor'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return RaikuCard(
+      padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+      child: Row(
+        children: [
+          const Icon(Icons.place_outlined, color: Raiku.ink),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  office.name,
+                  style: const TextStyle(
+                    color: Raiku.ink,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                Text(
+                  '${office.latitude.toStringAsFixed(5)}, ${office.longitude.toStringAsFixed(5)}',
+                  style: Raiku.number.copyWith(
+                    fontSize: 12,
+                    color: Raiku.muted,
+                  ),
+                ),
+                Text(
+                  'RADIUS ${office.radiusMeters.round()} M',
+                  style: Raiku.label(
+                    color: Raiku.muted,
+                    weight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          TextButton(onPressed: open, child: const Text('UBAH')),
         ],
       ),
     );

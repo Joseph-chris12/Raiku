@@ -1,9 +1,14 @@
+import '../../company/domain/office_location.dart';
+
 enum UserRole { admin, user }
 
 class Company {
-  const Company({required this.id, required this.name});
+  const Company({required this.id, required this.name, this.office});
   final String id;
   final String name;
+
+  /// Lokasi kantor untuk absen. null = admin belum mengaturnya.
+  final OfficeLocation? office;
 }
 
 /// Akun di dalam satu perusahaan: admin yang mendaftarkan perusahaan, atau

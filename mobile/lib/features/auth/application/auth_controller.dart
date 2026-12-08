@@ -66,6 +66,10 @@ class AuthController extends Notifier<AuthState> {
     state = AuthState.signedIn(user);
   }
 
+  /// Muat ulang akun yang sedang login, mis. setelah admin mengubah
+  /// pengaturan perusahaan.
+  Future<void> reload() => _restore();
+
   Future<void> signOut() async {
     await _repo.signOut();
     state = const AuthState.signedOut();

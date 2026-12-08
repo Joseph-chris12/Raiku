@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../core/config/app_config.dart';
+import '../features/company/domain/office_location.dart';
 
 class LocationException implements Exception {
   const LocationException(this.message, {this.openSettings = false});
@@ -63,10 +64,8 @@ class LocationService {
     return position;
   }
 
-  /// Posisi saat ini beserta jaraknya ke kantor.
-  Future<GeofenceResult> checkOffice([
-    OfficeLocation office = AppConfig.office,
-  ]) async {
+  /// Posisi saat ini beserta jaraknya ke kantor perusahaan.
+  Future<GeofenceResult> checkOffice(OfficeLocation office) async {
     final p = await currentPosition();
     final distance = Geolocator.distanceBetween(
       p.latitude,

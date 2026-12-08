@@ -1,4 +1,5 @@
 import '../../../data/local_db.dart';
+import '../../company/domain/office_location.dart';
 import '../domain/app_user.dart';
 
 /// Helper bersama untuk tabel `accounts` di [LocalDb].
@@ -15,7 +16,11 @@ Map<String, dynamic>? findAccount(LocalDb db, String email) {
 
 Company companyById(LocalDb db, String id) {
   final row = db.table('companies').firstWhere((c) => c['id'] == id);
-  return Company(id: id, name: row['name'] as String);
+  return Company(
+    id: id,
+    name: row['name'] as String,
+    office: OfficeLocation.fromRow(row['office']),
+  );
 }
 
 AppUser accountFromRow(

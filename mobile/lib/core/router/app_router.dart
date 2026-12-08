@@ -12,16 +12,18 @@ import '../../features/auth/presentation/login_page.dart';
 import '../../features/auth/presentation/register_company_page.dart';
 import '../../features/auth/presentation/welcome_page.dart';
 import '../../features/company/presentation/add_member_page.dart';
+import '../../features/company/presentation/office_settings_page.dart';
 
 const _publicRoutes = {'/welcome', '/login', '/register'};
 
 /// Rute dijaga oleh status login dan peran: admin hanya ke /admin,
 /// karyawan hanya ke /user.
 final routerProvider = Provider<GoRouter>((ref) {
-  final authChanges = ValueNotifier<AuthState>(
-    ref.read(authControllerProvider),
-  );
-  ref.listen(authControllerProvider, (_, next) => authChanges.value = next);
+  // Router hanya perlu refresh bila status login / akun / peran berubah.
+  // Detail lain (mis. lokasi kantor dimuat ulang) tidak boleh membangun ulang
+  // tumpukan halaman, nanti halaman yang sedang dibuka ikut ter-reset.
+  final authChanges = _AuthListenable(ref.read(authControllerProvider));
+  ref.listen(authControllerProvider, (_, next) => authChanges.update(next));
   ref.onDispose(authChanges.dispose);
 
   return GoRouter(
@@ -73,8 +75,26 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: 'members/new',
             builder: (_, _) => const AddMemberPage(),
           ),
+          GoRoute(
+            path: 'settings/office',
+            builder: (_, _) => const OfficeSettingsPage(),
+          ),
         ],
       ),
     ],
   );
 });
+
+class _AuthListenable extends ChangeNotifier {
+  _AuthListenable(this.value);
+  AuthState value;
+
+  static Object? _key(AuthState s) =>
+      (s.status, s.user?.email, s.user?.role, s.user?.company.id);
+
+  void update(AuthState next) {
+    final changed = _key(next) != _key(value);
+    value = next;
+    if (changed) notifyListeners();
+  }
+}

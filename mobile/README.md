@@ -11,6 +11,9 @@ dan karyawannya sendiri; data tidak tercampur antar perusahaan.
 3. **Admin** → tab *Kehadiran* (rekap per tanggal: Hadir / Telat / Alpa / Belum
    lengkap) dan tab *Karyawan* (tambah karyawan, aktif/nonaktifkan akun).
    Karyawan diberi kode otomatis per perusahaan (E001, E002, …).
+   Ikon ⚙ → **Lokasi kantor**: atur titik kantor dan radius absen perusahaan
+   (pakai lokasi HP sekarang, tempel link Google Maps, atau ketik koordinat).
+   Selama belum diatur, karyawan belum bisa absen.
 4. **Masuk** → admin maupun karyawan login dengan email; aplikasi mengarahkan ke
    `/admin` atau `/user` sesuai peran.
 5. **Karyawan** → absen masuk/pulang (cek GPS di area kantor → selfie → kirim),
@@ -29,7 +32,7 @@ memakai coklat muda `#C7A07A` (teks hitam di atasnya) dan coklat tua
 
 | Tabel | Kolom penting |
 |---|---|
-| `companies` | `id`, `name` |
+| `companies` | `id`, `name`, `office` (`name`, `lat`, `lng`, `radius_m`) |
 | `accounts` | `email` (unik global), `company_id`, `role` (admin/user), `employee_code`, `department`, `active`, `salt`, `password_hash` |
 | `events` | `company_id`, `employee_code`, `type`, `timestamp`, lokasi, jarak |
 
@@ -51,7 +54,8 @@ flutter test
 
 Tidak ada akun bawaan: mulai dari **Buat baru** untuk membuat perusahaan pertama.
 
-Di simulator iOS, set lokasi ke titik kantor supaya lolos geofence:
+Di simulator iOS, set lokasi simulator ke titik kantor yang diatur admin supaya
+lolos geofence, mis.:
 
 ```bash
 xcrun simctl location booted set -6.175392,106.827153
@@ -83,7 +87,10 @@ Kamera dan GPS di browser hanya jalan lewat HTTPS (Vercel sudah HTTPS).
 | `API_BASE_URL` | `http://localhost:8000` | Alamat server Raiku |
 | `REJECT_FAKE_GPS` | `!USE_MOCK` | Tolak lokasi palsu / simulasi |
 
-Titik kantor dan radius: `lib/core/config/app_config.dart`.
+Titik kantor dan radius diatur per perusahaan oleh admin di aplikasi (tidak
+lagi di `app_config.dart`). Link Google Maps dibaca tanpa API key: koordinat
+diambil dari URL-nya. Link pendek `maps.app.goo.gl` hanya bisa dibuka di
+Android/iOS; di versi web tempel link lengkap `google.com/maps/...`.
 
 ## Struktur
 
@@ -91,10 +98,11 @@ Titik kantor dan radius: `lib/core/config/app_config.dart`.
 lib/
   core/        config, router (penjaga peran), theme, widgets bersama, validators
   data/        local_db.dart (penyimpanan lokal untuk mode mock)
-  services/    location_service.dart (izin GPS, geofence, deteksi fake GPS)
+  services/    location_service.dart (izin GPS, geofence, deteksi fake GPS),
+               maps_link/ (baca koordinat dari link Google Maps)
   features/
     auth/        sambutan, daftar perusahaan, login, sesi (AuthRepository + mock)
-    company/     daftar & tambah karyawan (MemberRepository + mock)
+    company/     karyawan (MemberRepository) + lokasi kantor (CompanyRepository)
     attendance/  halaman user + alur absen (AttendanceRepository: mock & Raiku)
     admin/       halaman admin
 ```
@@ -110,6 +118,5 @@ menyentuh halaman.
 - Endpoint absen dari HP (`POST /api/mobile/clock`): `/api/recognize` yang ada
   butuh beberapa frame berturut-turut, jadi satu selfie tidak akan tercatat.
 - Filter `company_id` di server untuk rekap kehadiran.
-- Lokasi kantor per perusahaan (sekarang satu titik untuk semua).
 - Lupa kata sandi / ganti kata sandi.
 - Liveness / anti-spoofing untuk selfie.

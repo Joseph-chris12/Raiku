@@ -50,7 +50,20 @@ class _ClockCapturePageState extends ConsumerState<ClockCapturePage> {
       _error = null;
     });
     try {
-      final geo = await ref.read(locationServiceProvider).checkOffice();
+      // Ambil ulang data perusahaan: admin mungkin baru mengubah lokasi kantor.
+      await ref.read(authControllerProvider.notifier).reload();
+      final office = ref.read(authControllerProvider).user?.company.office;
+      if (!mounted) return;
+      if (office == null) {
+        setState(() {
+          _error =
+              'Lokasi kantor belum diatur oleh admin perusahaan. Hubungi '
+              'admin untuk mengaturnya di menu Pengaturan.';
+          _errorNeedsSettings = false;
+        });
+        return;
+      }
+      final geo = await ref.read(locationServiceProvider).checkOffice(office);
       if (!mounted) return;
       _geo = geo;
       if (geo.inside) {
