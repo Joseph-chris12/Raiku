@@ -59,6 +59,22 @@ xcrun simctl location booted set -6.175392,106.827153
 
 Simulator tidak punya kamera; di mode mock muncul tombol "Lewati foto".
 
+## Versi web (Vercel)
+
+Live: https://raiku-absen.vercel.app (mode mock: data tersimpan di browser
+masing-masing, tidak dibagi antar perangkat).
+
+Deploy ulang setelah ada perubahan:
+
+```bash
+cd mobile
+flutter build web --release
+npx vercel deploy build/web --prod
+```
+
+Saat pertama kali, Vercel menanyakan proyek; pilih `raiku-absen` yang sudah ada.
+Kamera dan GPS di browser hanya jalan lewat HTTPS (Vercel sudah HTTPS).
+
 ## Konfigurasi (`--dart-define`)
 
 | Kunci | Default | Arti |
