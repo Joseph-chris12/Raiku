@@ -1,0 +1,342 @@
+import 'package:camera/camera.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+
+import '../../../core/config/app_config.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/raiku_widgets.dart';
+import '../../../services/location_service.dart';
+import '../../auth/application/auth_controller.dart';
+import '../application/attendance_providers.dart';
+import '../data/attendance_repository.dart';
+import '../domain/attendance_record.dart';
+
+/// Alur absen: 1) cek lokasi di dalam geofence kantor, 2) selfie, 3) kirim.
+class ClockCapturePage extends ConsumerStatefulWidget {
+  const ClockCapturePage({super.key, required this.type});
+  final ClockType type;
+
+  @override
+  ConsumerState<ClockCapturePage> createState() => _ClockCapturePageState();
+}
+
+enum _Step { locating, outside, camera, submitting }
+
+class _ClockCapturePageState extends ConsumerState<ClockCapturePage> {
+  _Step _step = _Step.locating;
+  GeofenceResult? _geo;
+  String? _error;
+  bool _errorNeedsSettings = false;
+
+  CameraController? _camera;
+  bool _noCamera = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkLocation();
+  }
+
+  @override
+  void dispose() {
+    _camera?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _checkLocation() async {
+    setState(() {
+      _step = _Step.locating;
+      _error = null;
+    });
+    try {
+      final geo = await ref.read(locationServiceProvider).checkOffice();
+      if (!mounted) return;
+      _geo = geo;
+      if (geo.inside) {
+        setState(() => _step = _Step.camera);
+        await _startCamera();
+      } else {
+        setState(() => _step = _Step.outside);
+      }
+    } on LocationException catch (e) {
+      setState(() {
+        _error = e.message;
+        _errorNeedsSettings = e.openSettings;
+      });
+    } catch (e) {
+      setState(() => _error = 'Gagal mengambil lokasi: $e');
+    }
+  }
+
+  Future<void> _startCamera() async {
+    try {
+      final cameras = await availableCameras();
+      if (cameras.isEmpty) {
+        setState(() => _noCamera = true);
+        return;
+      }
+      final front = cameras.firstWhere(
+        (c) => c.lensDirection == CameraLensDirection.front,
+        orElse: () => cameras.first,
+      );
+      final controller = CameraController(
+        front,
+        ResolutionPreset.medium,
+        enableAudio: false,
+      );
+      await controller.initialize(); // memicu dialog izin kamera
+      if (!mounted) {
+        await controller.dispose();
+        return;
+      }
+      setState(() => _camera = controller);
+    } on CameraException catch (e) {
+      setState(() {
+        _error = switch (e.code) {
+          'CameraAccessDenied' ||
+          'CameraAccessDeniedWithoutPrompt' ||
+          'CameraAccessRestricted' =>
+            'Izin kamera ditolak. Buka Pengaturan dan izinkan akses kamera.',
+          _ => 'Kamera gagal dibuka: ${e.description}',
+        };
+        _errorNeedsSettings = e.code.startsWith('CameraAccess');
+      });
+    }
+  }
+
+  Future<void> _captureAndSubmit({bool skipPhoto = false}) async {
+    final user = ref.read(authControllerProvider).user!;
+    final geo = _geo!;
+    setState(() => _step = _Step.submitting);
+    try {
+      final photo = skipPhoto ? null : await _camera!.takePicture();
+      await ref
+          .read(attendanceRepositoryProvider)
+          .submit(
+            ClockEvent(
+              companyId: user.company.id,
+              employeeCode: user.employeeCode!,
+              type: widget.type,
+              timestamp: DateTime.now(),
+              latitude: geo.position.latitude,
+              longitude: geo.position.longitude,
+              distanceMeters: geo.distanceMeters,
+              photoPath: photo?.path,
+            ),
+          );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            widget.type == ClockType.clockIn
+                ? 'Absen masuk tercatat.'
+                : 'Absen pulang tercatat.',
+          ),
+        ),
+      );
+      Navigator.of(context).pop(true);
+    } on AttendanceException catch (e) {
+      setState(() {
+        _error = e.message;
+        _step = _Step.camera;
+      });
+    } catch (e) {
+      setState(() {
+        _error = 'Gagal mengirim absen: $e';
+        _step = _Step.camera;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final title = widget.type == ClockType.clockIn
+        ? 'Absen Masuk'
+        : 'Absen Pulang';
+    return Scaffold(
+      appBar: AppBar(title: Text(title)),
+      body: SafeArea(
+        child: Padding(padding: const EdgeInsets.all(20), child: _body()),
+      ),
+    );
+  }
+
+  Widget _body() {
+    if (_error != null) {
+      return _Message(
+        icon: Icons.error_outline,
+        kind: MsgKind.bad,
+        text: _error!,
+        actions: [
+          if (_errorNeedsSettings)
+            OutlinedButton(
+              onPressed: () => ref.read(locationServiceProvider).openSettings(),
+              child: const Text('Buka Pengaturan'),
+            ),
+          FilledButton(
+            onPressed: _checkLocation,
+            child: const Text('Coba lagi'),
+          ),
+        ],
+      );
+    }
+
+    switch (_step) {
+      case _Step.locating:
+        return const _Message(
+          icon: Icons.my_location,
+          text: 'Mengecek lokasi kamu…',
+          loading: true,
+        );
+      case _Step.outside:
+        final g = _geo!;
+        return _Message(
+          icon: Icons.location_off,
+          kind: MsgKind.warn,
+          text:
+              'Kamu berada ${g.distanceMeters.round()} m dari ${g.office.name}. '
+              'Absen hanya bisa dalam radius ${g.office.radiusMeters.round()} m.',
+          actions: [
+            FilledButton(
+              onPressed: _checkLocation,
+              child: const Text('Cek ulang'),
+            ),
+          ],
+        );
+      case _Step.submitting:
+        return const _Message(
+          icon: Icons.cloud_upload,
+          text: 'Mengirim absen…',
+          loading: true,
+        );
+      case _Step.camera:
+        break;
+    }
+
+    final geo = _geo!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        MsgBlock(
+          'Di dalam area ${geo.office.name} · ${geo.distanceMeters.round()} m dari titik kantor.',
+          kind: MsgKind.ok,
+        ),
+        const SizedBox(height: 16),
+        // Baris telemetri mono di atas kamera, seperti halaman kamera web.
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(
+            children: [
+              Text(
+                'KAMERA DEPAN',
+                style: Raiku.label(color: Raiku.muted, weight: FontWeight.w500),
+              ),
+              const Spacer(),
+              Text(
+                DateFormat.Hms().format(DateTime.now()),
+                style: Raiku.label(color: Raiku.muted, weight: FontWeight.w500),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: Container(
+            decoration: Raiku.box(color: Colors.black),
+            clipBehavior: Clip.antiAlias,
+            child: _noCamera
+                ? Center(
+                    child: Text(
+                      'KAMERA TIDAK TERSEDIA DI PERANGKAT INI',
+                      textAlign: TextAlign.center,
+                      style: Raiku.label(
+                        color: Colors.white70,
+                        weight: FontWeight.w500,
+                      ),
+                    ),
+                  )
+                : _camera == null
+                ? const Center(
+                    child: CircularProgressIndicator(color: Colors.white),
+                  )
+                : Center(child: CameraPreview(_camera!)),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: Raiku.box(color: Raiku.signal),
+          child: const Text(
+            'Hadapkan wajah ke kamera, lepas masker dan kacamata hitam.',
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              fontSize: 14,
+              color: Raiku.ink,
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (_noCamera && AppConfig.useMock)
+          // Simulator iOS tidak punya kamera; jalur ini hanya ada di mode mock.
+          OutlinedButton(
+            onPressed: () => _captureAndSubmit(skipPhoto: true),
+            child: const Text('Lewati foto (mode mock)'),
+          )
+        else
+          FilledButton.icon(
+            onPressed: _camera == null ? null : _captureAndSubmit,
+            icon: const Icon(Icons.photo_camera_outlined),
+            label: const Text('Ambil foto & absen'),
+          ),
+      ],
+    );
+  }
+}
+
+class _Message extends StatelessWidget {
+  const _Message({
+    required this.icon,
+    required this.text,
+    this.actions = const [],
+    this.loading = false,
+    this.kind = MsgKind.info,
+  });
+  final IconData icon;
+  final String text;
+  final List<Widget> actions;
+  final bool loading;
+  final MsgKind kind;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Center(
+          child: loading
+              ? const SizedBox.square(
+                  dimension: 36,
+                  child: CircularProgressIndicator(strokeWidth: 3),
+                )
+              : Icon(
+                  icon,
+                  size: 40,
+                  color: kind == MsgKind.bad ? Raiku.bad : Raiku.ink,
+                ),
+        ),
+        const SizedBox(height: 16),
+        loading
+            ? Text(
+                text.toUpperCase(),
+                textAlign: TextAlign.center,
+                style: Raiku.label(color: Raiku.muted, weight: FontWeight.w500),
+              )
+            : MsgBlock(text, kind: kind),
+        const SizedBox(height: 16),
+        for (final a in actions)
+          Padding(padding: const EdgeInsets.only(bottom: 8), child: a),
+      ],
+    );
+  }
+}

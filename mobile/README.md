@@ -1,0 +1,98 @@
+# Raiku Absen (Flutter)
+
+Aplikasi absensi kantor untuk HP, multi-perusahaan. Setiap perusahaan punya admin
+dan karyawannya sendiri; data tidak tercampur antar perusahaan.
+
+## Alur
+
+1. **Buka aplikasi** → layar sambutan dengan 2 kotak: **Buat baru** atau **Masuk**.
+2. **Buat baru** → isi nama perusahaan, nama admin, email, kata sandi. Perusahaan
+   dibuat dan email itu menjadi **admin**-nya, lalu langsung masuk.
+3. **Admin** → tab *Kehadiran* (rekap per tanggal: Hadir / Telat / Alpa / Belum
+   lengkap) dan tab *Karyawan* (tambah karyawan, aktif/nonaktifkan akun).
+   Karyawan diberi kode otomatis per perusahaan (E001, E002, …).
+4. **Masuk** → admin maupun karyawan login dengan email; aplikasi mengarahkan ke
+   `/admin` atau `/user` sesuai peran.
+5. **Karyawan** → absen masuk/pulang (cek GPS di area kantor → selfie → kirim),
+   riwayat hari ini.
+
+## Tampilan
+
+Mengikuti desain web Raiku (`raiku/web/static/app.css`): latar kertas, kartu
+bergaris hitam 1px tanpa bayangan, font Space Grotesk + IBM Plex Mono (file
+TTF di `assets/fonts/`, dikonversi dari font web). Bedanya, warna aksi
+memakai coklat `#7A4A24`, bukan kobalt. Semua warna ada di
+`lib/core/theme/app_theme.dart` (`Raiku.accent`, dst).
+
+## Model data
+
+| Tabel | Kolom penting |
+|---|---|
+| `companies` | `id`, `name` |
+| `accounts` | `email` (unik global), `company_id`, `role` (admin/user), `employee_code`, `department`, `active`, `salt`, `password_hash` |
+| `events` | `company_id`, `employee_code`, `type`, `timestamp`, lokasi, jarak |
+
+Semua query difilter dengan `company_id`. Karena email unik global, email cukup
+untuk mengetahui perusahaannya saat login. Kata sandi disimpan sebagai hash
+(sha256 + salt), bukan teks asli.
+
+Di mode mock, tabel ini disimpan di HP (`shared_preferences`, lihat
+`lib/data/local_db.dart`). Menghapus aplikasi = menghapus semua data.
+
+## Menjalankan
+
+```bash
+cd mobile
+flutter pub get
+flutter run                     # mode mock: tanpa backend
+flutter test
+```
+
+Tidak ada akun bawaan: mulai dari **Buat baru** untuk membuat perusahaan pertama.
+
+Di simulator iOS, set lokasi ke titik kantor supaya lolos geofence:
+
+```bash
+xcrun simctl location booted set -6.175392,106.827153
+```
+
+Simulator tidak punya kamera; di mode mock muncul tombol "Lewati foto".
+
+## Konfigurasi (`--dart-define`)
+
+| Kunci | Default | Arti |
+|---|---|---|
+| `USE_MOCK` | `true` | `false` = pakai server Raiku |
+| `API_BASE_URL` | `http://localhost:8000` | Alamat server Raiku |
+| `REJECT_FAKE_GPS` | `!USE_MOCK` | Tolak lokasi palsu / simulasi |
+
+Titik kantor dan radius: `lib/core/config/app_config.dart`.
+
+## Struktur
+
+```
+lib/
+  core/        config, router (penjaga peran), theme, widgets bersama, validators
+  data/        local_db.dart (penyimpanan lokal untuk mode mock)
+  services/    location_service.dart (izin GPS, geofence, deteksi fake GPS)
+  features/
+    auth/        sambutan, daftar perusahaan, login, sesi (AuthRepository + mock)
+    company/     daftar & tambah karyawan (MemberRepository + mock)
+    attendance/  halaman user + alur absen (AttendanceRepository: mock & Raiku)
+    admin/       halaman admin
+```
+
+Data diakses lewat interface (`AuthRepository`, `MemberRepository`,
+`AttendanceRepository`), jadi mengganti mock dengan backend sungguhan tidak
+menyentuh halaman.
+
+## Belum dikerjakan
+
+- Backend sungguhan untuk akun & perusahaan (server Raiku belum punya
+  autentikasi, peran, maupun konsep perusahaan).
+- Endpoint absen dari HP (`POST /api/mobile/clock`): `/api/recognize` yang ada
+  butuh beberapa frame berturut-turut, jadi satu selfie tidak akan tercatat.
+- Filter `company_id` di server untuk rekap kehadiran.
+- Lokasi kantor per perusahaan (sekarang satu titik untuk semua).
+- Lupa kata sandi / ganti kata sandi.
+- Liveness / anti-spoofing untuk selfie.
