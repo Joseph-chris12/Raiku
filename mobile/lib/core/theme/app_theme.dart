@@ -9,8 +9,15 @@ abstract final class Raiku {
   static const ink = Color(0xFF111111);
   static const muted = Color(0xFF52525B);
   static const border = Color(0xFF18181B);
-  /// Warna aksi utama (tombol, tab aktif, fokus). Web memakai kobalt #0047FF.
-  static const accent = Color(0xFF7A4A24);
+
+  /// Isi tombol/kotak utama: coklat muda. Web memakai kobalt #0047FF.
+  /// Teks di atasnya hitam ([onAccent]); putih hanya 2,4:1, tidak terbaca.
+  static const accent = Color(0xFFC7A07A);
+  static const onAccent = ink;
+
+  /// Coklat tua untuk teks dan garis berwarna di atas kertas/putih
+  /// (tab aktif, fokus). [accent] terlalu pucat di sana (2,2:1).
+  static const accentDeep = Color(0xFF7A4A24);
   static const ok = Color(0xFF047857);
   static const signal = Color(0xFFFACC15);
   static const bad = Color(0xFF93000B);
@@ -62,7 +69,7 @@ class AppTheme {
   static ThemeData light() {
     const scheme = ColorScheme(
       brightness: Brightness.light,
-      primary: Raiku.accent,
+      primary: Raiku.accentDeep,
       onPrimary: Colors.white,
       secondary: Raiku.ink,
       onSecondary: Colors.white,
@@ -183,11 +190,11 @@ class AppTheme {
         ),
       ),
       tabBarTheme: TabBarThemeData(
-        labelColor: Raiku.accent,
+        labelColor: Raiku.accentDeep,
         unselectedLabelColor: Raiku.ink,
         labelStyle: Raiku.label(size: 13),
         unselectedLabelStyle: Raiku.label(size: 13, weight: FontWeight.w500),
-        indicatorColor: Raiku.accent,
+        indicatorColor: Raiku.accentDeep,
         indicatorSize: TabBarIndicatorSize.tab,
         dividerColor: Colors.transparent,
         overlayColor: const WidgetStatePropertyAll(Raiku.surface),
@@ -231,7 +238,7 @@ class AppTheme {
         ),
         focusedBorder: const OutlineInputBorder(
           borderRadius: Raiku.radius,
-          borderSide: BorderSide(color: Raiku.accent, width: 2),
+          borderSide: BorderSide(color: Raiku.accentDeep, width: 2),
         ),
         errorBorder: const OutlineInputBorder(
           borderRadius: Raiku.radius,
@@ -254,10 +261,11 @@ class AppTheme {
             if (s.contains(WidgetState.pressed)) return Raiku.ink;
             return Raiku.accent;
           }),
-          foregroundColor: WidgetStateProperty.resolveWith(
-            (s) =>
-                s.contains(WidgetState.disabled) ? Raiku.muted : Colors.white,
-          ),
+          foregroundColor: WidgetStateProperty.resolveWith((s) {
+            if (s.contains(WidgetState.disabled)) return Raiku.muted;
+            if (s.contains(WidgetState.pressed)) return Colors.white;
+            return Raiku.onAccent;
+          }),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -279,14 +287,14 @@ class AppTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: Raiku.accent,
+          foregroundColor: Raiku.accentDeep,
           textStyle: Raiku.label(size: 13),
           shape: const RoundedRectangleBorder(borderRadius: Raiku.radius),
         ),
       ),
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
         backgroundColor: Raiku.accent,
-        foregroundColor: Colors.white,
+        foregroundColor: Raiku.onAccent,
         elevation: 0,
         focusElevation: 0,
         hoverElevation: 0,
@@ -315,7 +323,7 @@ class AppTheme {
         elevation: 0,
       ),
       progressIndicatorTheme: const ProgressIndicatorThemeData(
-        color: Raiku.accent,
+        color: Raiku.accentDeep,
       ),
       datePickerTheme: const DatePickerThemeData(
         backgroundColor: Raiku.surface,

@@ -21,8 +21,9 @@ dan karyawannya sendiri; data tidak tercampur antar perusahaan.
 Mengikuti desain web Raiku (`raiku/web/static/app.css`): latar kertas, kartu
 bergaris hitam 1px tanpa bayangan, font Space Grotesk + IBM Plex Mono (file
 TTF di `assets/fonts/`, dikonversi dari font web). Bedanya, warna aksi
-memakai coklat `#7A4A24`, bukan kobalt. Semua warna ada di
-`lib/core/theme/app_theme.dart` (`Raiku.accent`, dst).
+memakai coklat muda `#C7A07A` (teks hitam di atasnya) dan coklat tua
+`#7A4A24` untuk teks/garis berwarna, bukan kobalt. Semua warna ada di
+`lib/core/theme/app_theme.dart` (`Raiku.accent`, `Raiku.accentDeep`, dst).
 
 ## Model data
 

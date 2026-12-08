@@ -82,14 +82,15 @@ class _ChoiceBoxState extends State<_ChoiceBox> {
 
   @override
   Widget build(BuildContext context) {
-    // Sama seperti tombol web: kobalt → hitam saat ditekan; putih → kertas.
+    // Sama seperti tombol web: aksen → hitam saat ditekan; putih → kertas.
     final bg = widget.primary
         ? (_pressed ? Raiku.ink : Raiku.accent)
         : (_pressed ? Raiku.paper : Raiku.surface);
-    final fg = widget.primary ? Colors.white : Raiku.ink;
-    final sub = widget.primary
+    final onDark = widget.primary && _pressed;
+    final fg = onDark ? Colors.white : Raiku.ink;
+    final sub = onDark
         ? Colors.white.withValues(alpha: 0.85)
-        : Raiku.muted;
+        : (widget.primary ? Raiku.ink.withValues(alpha: 0.75) : Raiku.muted);
 
     return Semantics(
       button: true,
