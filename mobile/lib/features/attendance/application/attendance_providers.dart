@@ -1,16 +1,17 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 
 import '../../../core/config/app_config.dart';
 import '../../auth/application/auth_controller.dart';
 import '../data/attendance_repository.dart';
 import '../data/mock_attendance_repository.dart';
-import '../data/raiku_attendance_repository.dart';
+import '../data/supabase_attendance_repository.dart';
 import '../domain/attendance_record.dart';
 
 final attendanceRepositoryProvider = Provider<AttendanceRepository>((ref) {
   return AppConfig.useMock
       ? MockAttendanceRepository()
-      : RaikuAttendanceRepository(AppConfig.apiBaseUrl);
+      : SupabaseAttendanceRepository(Supabase.instance.client);
 });
 
 /// Riwayat absen hari ini milik pengguna yang sedang login.

@@ -38,10 +38,11 @@ dependencies:
   go_router: ^18.2.0
   geolocator: ^14.2.0
   camera: ^0.12.2
-  http: ^1.6.0
   shared_preferences: ^2.5.6
   intl: ^0.20.3
   crypto: ^3.0.8
+  supabase_flutter: ^2.18.4
+  http: ^1.6.0
 
 dev_dependencies:
   flutter_test:

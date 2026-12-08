@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../../data/local_db.dart';
 import '../../auth/domain/app_user.dart';
 import '../domain/attendance_record.dart';
@@ -5,11 +7,8 @@ import 'attendance_repository.dart';
 
 /// Absensi di [LocalDb] (tabel `events`), terpisah per perusahaan.
 class MockAttendanceRepository implements AttendanceRepository {
-  /// Batas telat, sama dengan default `late_after` di config Raiku.
-  static const _lateHour = 9, _lateMinute = 15;
-
   @override
-  Future<ClockEvent> submit(ClockEvent event) async {
+  Future<ClockEvent> submit(ClockEvent event, {Uint8List? photo}) async {
     final db = await LocalDb.open();
     await db.save('events', db.table('events')..add(event.toRow()));
     return event;
@@ -46,12 +45,14 @@ class MockAttendanceRepository implements AttendanceRepository {
         );
     return [
       for (final r in staff)
-        _rowFor(
-          r['employee_code'] as String,
-          r['name'] as String,
-          (r['department'] as String?) ?? '',
-          day,
-          events.where((e) => e.employeeCode == r['employee_code']).toList(),
+        AttendanceRow.summarize(
+          employeeCode: r['employee_code'] as String,
+          name: r['name'] as String,
+          department: (r['department'] as String?) ?? '',
+          day: day,
+          events: events
+              .where((e) => e.employeeCode == r['employee_code'])
+              .toList(),
         ),
     ]..sort((a, b) => a.employeeCode.compareTo(b.employeeCode));
   }
@@ -64,43 +65,6 @@ class MockAttendanceRepository implements AttendanceRepository {
         .where((e) => _sameDay(e.timestamp, day))
         .toList()
       ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
-  }
-
-  AttendanceRow _rowFor(
-    String code,
-    String name,
-    String dept,
-    DateTime day,
-    List<ClockEvent> events,
-  ) {
-    final ins = events.where((e) => e.type == ClockType.clockIn);
-    final outs = events.where((e) => e.type == ClockType.clockOut);
-    final clockIn = ins.isEmpty ? null : ins.first.timestamp;
-    final clockOut = outs.isEmpty ? null : outs.last.timestamp;
-
-    final DayStatus status;
-    if (clockIn == null) {
-      status = DayStatus.absent;
-    } else if (clockOut == null) {
-      status = DayStatus.incomplete;
-    } else {
-      final cutoff = DateTime(
-        day.year,
-        day.month,
-        day.day,
-        _lateHour,
-        _lateMinute,
-      );
-      status = clockIn.isAfter(cutoff) ? DayStatus.late : DayStatus.present;
-    }
-    return AttendanceRow(
-      employeeCode: code,
-      name: name,
-      department: dept,
-      status: status,
-      clockIn: clockIn,
-      clockOut: clockOut,
-    );
   }
 
   bool _sameDay(DateTime a, DateTime b) =>

@@ -76,4 +76,45 @@ class AttendanceRow {
   final DayStatus status;
   final DateTime? clockIn;
   final DateTime? clockOut;
+
+  /// Batas telat, sama dengan default `late_after` di config Raiku.
+  static const lateHour = 9, lateMinute = 15;
+
+  /// Ringkas absen satu karyawan pada [day]: masuk pertama, pulang terakhir.
+  factory AttendanceRow.summarize({
+    required String employeeCode,
+    required String name,
+    required String department,
+    required DateTime day,
+    required List<ClockEvent> events,
+  }) {
+    final ins = events.where((e) => e.type == ClockType.clockIn);
+    final outs = events.where((e) => e.type == ClockType.clockOut);
+    final clockIn = ins.isEmpty ? null : ins.first.timestamp;
+    final clockOut = outs.isEmpty ? null : outs.last.timestamp;
+
+    final DayStatus status;
+    if (clockIn == null) {
+      status = DayStatus.absent;
+    } else if (clockOut == null) {
+      status = DayStatus.incomplete;
+    } else {
+      final cutoff = DateTime(
+        day.year,
+        day.month,
+        day.day,
+        lateHour,
+        lateMinute,
+      );
+      status = clockIn.isAfter(cutoff) ? DayStatus.late : DayStatus.present;
+    }
+    return AttendanceRow(
+      employeeCode: employeeCode,
+      name: name,
+      department: department,
+      status: status,
+      clockIn: clockIn,
+      clockOut: clockOut,
+    );
+  }
 }

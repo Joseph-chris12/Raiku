@@ -1,16 +1,18 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 
 import '../../../core/config/app_config.dart';
 import '../data/auth_repository.dart';
 import '../data/mock_auth_repository.dart';
+import '../data/supabase_auth_repository.dart';
 import '../domain/app_user.dart';
 
-final authRepositoryProvider = Provider<AuthRepository>((ref) {
-  if (AppConfig.useMock) return MockAuthRepository();
-  // TODO: ganti dengan implementasi backend sungguhan.
-  return MockAuthRepository();
-});
+final authRepositoryProvider = Provider<AuthRepository>(
+  (ref) => AppConfig.useMock
+      ? MockAuthRepository()
+      : SupabaseAuthRepository(Supabase.instance.client),
+);
 
 enum AuthStatus { unknown, signedOut, signedIn }
 
@@ -39,10 +41,18 @@ class AuthController extends Notifier<AuthState> {
   }
 
   Future<void> _restore() async {
-    final user = await _repo.restoreSession();
-    state = user == null
-        ? const AuthState.signedOut()
-        : AuthState.signedIn(user);
+    try {
+      final user = await _repo.restoreSession();
+      state = user == null
+          ? const AuthState.signedOut()
+          : AuthState.signedIn(user);
+    } catch (_) {
+      // Mis. offline saat aplikasi dibuka: tampilkan halaman masuk, sesi
+      // tersimpan tetap ada untuk dicoba lagi nanti.
+      if (state.status == AuthStatus.unknown) {
+        state = const AuthState.signedOut();
+      }
+    }
   }
 
   /// Melempar [AuthException] bila gagal; halaman menampilkan pesannya.
@@ -67,7 +77,7 @@ class AuthController extends Notifier<AuthState> {
   }
 
   /// Muat ulang akun yang sedang login, mis. setelah admin mengubah
-  /// pengaturan perusahaan.
+  /// pengaturan perusahaan. Bila gagal (offline), data lama tetap dipakai.
   Future<void> reload() => _restore();
 
   Future<void> signOut() async {

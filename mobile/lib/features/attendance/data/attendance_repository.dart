@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../domain/attendance_record.dart';
 
 class AttendanceException implements Exception {
@@ -8,11 +10,11 @@ class AttendanceException implements Exception {
 }
 
 /// Kontrak data absensi. Semua query dibatasi ke satu perusahaan.
-/// [MockAttendanceRepository] dipakai sekarang; [RaikuAttendanceRepository]
-/// akan memanggil server Raiku.
+/// [MockAttendanceRepository] menyimpan di HP; [SupabaseAttendanceRepository]
+/// menyimpan di Supabase.
 abstract interface class AttendanceRepository {
-  /// Kirim absen (foto + lokasi). Server memverifikasi wajah.
-  Future<ClockEvent> submit(ClockEvent event);
+  /// Kirim absen (lokasi + foto selfie bila ada).
+  Future<ClockEvent> submit(ClockEvent event, {Uint8List? photo});
 
   /// Riwayat absen satu karyawan pada [day].
   Future<List<ClockEvent>> eventsFor(

@@ -83,7 +83,11 @@ void main() {
   });
 
   test('AuthController: unknown → signed out → signed in after registering', () async {
-    final container = ProviderContainer();
+    final container = ProviderContainer(
+      overrides: [
+        authRepositoryProvider.overrideWithValue(MockAuthRepository()),
+      ],
+    );
     addTearDown(container.dispose);
     expect(container.read(authControllerProvider).status, AuthStatus.unknown);
     await Future<void>.delayed(Duration.zero);

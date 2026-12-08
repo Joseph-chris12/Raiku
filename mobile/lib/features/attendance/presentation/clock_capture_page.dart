@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -124,6 +125,7 @@ class _ClockCapturePageState extends ConsumerState<ClockCapturePage> {
     setState(() => _step = _Step.submitting);
     try {
       final photo = skipPhoto ? null : await _camera!.takePicture();
+      final photoBytes = await photo?.readAsBytes();
       await ref
           .read(attendanceRepositoryProvider)
           .submit(
@@ -137,6 +139,7 @@ class _ClockCapturePageState extends ConsumerState<ClockCapturePage> {
               distanceMeters: geo.distanceMeters,
               photoPath: photo?.path,
             ),
+            photo: photoBytes,
           );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -289,7 +292,7 @@ class _ClockCapturePageState extends ConsumerState<ClockCapturePage> {
           ),
         ),
         const SizedBox(height: 12),
-        if (_noCamera && AppConfig.useMock)
+        if (_noCamera && (AppConfig.useMock || kDebugMode))
           // Simulator iOS tidak punya kamera; jalur ini hanya ada di mode mock.
           OutlinedButton(
             onPressed: () => _captureAndSubmit(skipPhoto: true),

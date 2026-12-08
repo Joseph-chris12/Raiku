@@ -1,24 +1,29 @@
-/// Konfigurasi aplikasi. Nilai bisa di-override saat build:
-///   flutter run --dart-define=USE_MOCK=false --dart-define=API_BASE_URL=http://10.0.0.5:8000
+import 'package:flutter/foundation.dart';
+
+/// Konfigurasi aplikasi. Nilai bisa di-override saat build, mis.:
+///   flutter run --dart-define=USE_MOCK=true
 class AppConfig {
   const AppConfig._();
 
-  /// true = pakai data dummy di memori (tanpa backend). Default untuk tahap kerangka.
-  static const bool useMock = bool.fromEnvironment(
-    'USE_MOCK',
-    defaultValue: true,
-  );
+  /// true = data disimpan di HP saja (tanpa backend), untuk uji coba offline.
+  /// false (default) = Supabase.
+  static const bool useMock = bool.fromEnvironment('USE_MOCK');
 
-  /// Alamat server Raiku (FastAPI). Dipakai saat [useMock] = false.
-  static const String apiBaseUrl = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'http://localhost:8000',
+  /// Proyek Supabase `raiku-absen`. Kunci publishable memang untuk aplikasi
+  /// klien (aman disebar); keamanan data dijaga oleh RLS di database.
+  static const String supabaseUrl = String.fromEnvironment(
+    'SUPABASE_URL',
+    defaultValue: 'https://efydaetaeyaeabvpboqu.supabase.co',
+  );
+  static const String supabaseKey = String.fromEnvironment(
+    'SUPABASE_KEY',
+    defaultValue: 'sb_publishable_GhS9kTTcU5uQ6v6PONtzMg_Xb9NvxXq',
   );
 
   /// Tolak lokasi palsu (aplikasi fake GPS, atau lokasi simulasi di simulator).
-  /// Di mode mock dimatikan supaya bisa diuji di simulator.
+  /// Default hanya di build release supaya tetap bisa diuji di simulator.
   static const bool rejectMockedLocation = bool.fromEnvironment(
     'REJECT_FAKE_GPS',
-    defaultValue: !useMock,
+    defaultValue: kReleaseMode,
   );
 }

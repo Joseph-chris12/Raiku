@@ -28,27 +28,43 @@ memakai coklat muda `#C7A07A` (teks hitam di atasnya) dan coklat tua
 `#7A4A24` untuk teks/garis berwarna, bukan kobalt. Semua warna ada di
 `lib/core/theme/app_theme.dart` (`Raiku.accent`, `Raiku.accentDeep`, dst).
 
-## Model data
+## Backend: Supabase
+
+Data disimpan di proyek Supabase **`raiku-absen`** (region Singapore). Skema
+ada di `supabase/migrations/`, Edge Function di `supabase/functions/`.
 
 | Tabel | Kolom penting |
 |---|---|
-| `companies` | `id`, `name`, `office` (`name`, `lat`, `lng`, `radius_m`) |
-| `accounts` | `email` (unik global), `company_id`, `role` (admin/user), `employee_code`, `department`, `active`, `salt`, `password_hash` |
-| `events` | `company_id`, `employee_code`, `type`, `timestamp`, lokasi, jarak |
+| `companies` | `id`, `name`, `office_name`, `office_lat`, `office_lng`, `office_radius_m` |
+| `profiles` | `user_id` (= akun Supabase Auth), `company_id`, `email`, `role` (admin/user), `employee_code`, `department`, `active` |
+| `attendance_events` | `company_id`, `user_id`, `employee_code`, `type`, `ts`, lokasi, jarak, `photo_path` |
 
-Semua query difilter dengan `company_id`. Karena email unik global, email cukup
-untuk mengetahui perusahaannya saat login. Kata sandi disimpan sebagai hash
-(sha256 + salt), bukan teks asli.
+- **Login** pakai Supabase Auth (email + kata sandi).
+- **RLS** di semua tabel: anggota hanya melihat perusahaannya sendiri; karyawan
+  hanya melihat profil dan absennya sendiri; hanya admin yang bisa mengubah
+  lokasi kantor dan mengaktifkan/menonaktifkan karyawan.
+- **Waktu absen, kode karyawan, dan perusahaan diisi database** (trigger), jadi
+  tidak bisa dipalsukan dari HP. Akun nonaktif ditolak saat absen.
+- **Selfie** di bucket Storage privat `selfies`, path
+  `<company_id>/<user_id>/<waktu>.jpg`.
+- **Edge Function** (butuh kunci server, jadi tidak di aplikasi):
+  - `register-company`: buat perusahaan + akun admin (tanpa email konfirmasi).
+  - `create-member`: admin menambah karyawan; perusahaan diambil dari profil
+    admin, kode karyawan (E001, …) dibuat otomatis.
 
-Di mode mock, tabel ini disimpan di HP (`shared_preferences`, lihat
-`lib/data/local_db.dart`). Menghapus aplikasi = menghapus semua data.
+Kunci yang ada di aplikasi (`lib/core/config/app_config.dart`) adalah kunci
+*publishable*: memang untuk klien dan aman disebar; keamanan data dijaga RLS.
+
+Mode mock (`--dart-define=USE_MOCK=true`) masih ada untuk uji coba tanpa
+internet: data disimpan di HP (`lib/data/local_db.dart`).
 
 ## Menjalankan
 
 ```bash
 cd mobile
 flutter pub get
-flutter run                     # mode mock: tanpa backend
+flutter run                     # pakai Supabase
+flutter run --dart-define=USE_MOCK=true   # tanpa backend, data di HP
 flutter test
 ```
 
@@ -61,12 +77,13 @@ lolos geofence, mis.:
 xcrun simctl location booted set -6.175392,106.827153
 ```
 
-Simulator tidak punya kamera; di mode mock muncul tombol "Lewati foto".
+Simulator tidak punya kamera; di build debug (dan mode mock) muncul tombol
+"Lewati foto".
 
 ## Versi web (Vercel)
 
-Live: https://raiku-absen.vercel.app (mode mock: data tersimpan di browser
-masing-masing, tidak dibagi antar perangkat).
+Live: https://raiku-absen.vercel.app (pakai Supabase yang sama dengan
+aplikasi HP, jadi akun dan data absen tersinkron antar perangkat).
 
 Deploy ulang setelah ada perubahan:
 
@@ -83,9 +100,10 @@ Kamera dan GPS di browser hanya jalan lewat HTTPS (Vercel sudah HTTPS).
 
 | Kunci | Default | Arti |
 |---|---|---|
-| `USE_MOCK` | `true` | `false` = pakai server Raiku |
-| `API_BASE_URL` | `http://localhost:8000` | Alamat server Raiku |
-| `REJECT_FAKE_GPS` | `!USE_MOCK` | Tolak lokasi palsu / simulasi |
+| `USE_MOCK` | `false` | `true` = tanpa backend, data di HP |
+| `SUPABASE_URL` | proyek `raiku-absen` | Alamat proyek Supabase |
+| `SUPABASE_KEY` | kunci publishable `raiku-absen` | Kunci klien Supabase |
+| `REJECT_FAKE_GPS` | `true` di build release | Tolak lokasi palsu / simulasi |
 
 Titik kantor dan radius diatur per perusahaan oleh admin di aplikasi (tidak
 lagi di `app_config.dart`). Link Google Maps dibaca tanpa API key: koordinat
@@ -97,26 +115,25 @@ Android/iOS; di versi web tempel link lengkap `google.com/maps/...`.
 ```
 lib/
   core/        config, router (penjaga peran), theme, widgets bersama, validators
-  data/        local_db.dart (penyimpanan lokal untuk mode mock)
+  data/        supabase/ (konversi baris), local_db.dart (mode mock)
   services/    location_service.dart (izin GPS, geofence, deteksi fake GPS),
                maps_link/ (baca koordinat dari link Google Maps)
   features/
-    auth/        sambutan, daftar perusahaan, login, sesi (AuthRepository + mock)
+    auth/        sambutan, daftar perusahaan, login, sesi (AuthRepository)
     company/     karyawan (MemberRepository) + lokasi kantor (CompanyRepository)
-    attendance/  halaman user + alur absen (AttendanceRepository: mock & Raiku)
+    attendance/  halaman user + alur absen (AttendanceRepository)
     admin/       halaman admin
 ```
 
 Data diakses lewat interface (`AuthRepository`, `MemberRepository`,
-`AttendanceRepository`), jadi mengganti mock dengan backend sungguhan tidak
-menyentuh halaman.
+`CompanyRepository`, `AttendanceRepository`), masing-masing dengan versi
+Supabase dan mock, jadi halaman tidak tahu data disimpan di mana.
 
 ## Belum dikerjakan
 
-- Backend sungguhan untuk akun & perusahaan (server Raiku belum punya
-  autentikasi, peran, maupun konsep perusahaan).
-- Endpoint absen dari HP (`POST /api/mobile/clock`): `/api/recognize` yang ada
-  butuh beberapa frame berturut-turut, jadi satu selfie tidak akan tercatat.
-- Filter `company_id` di server untuk rekap kehadiran.
+- Verifikasi wajah dari selfie (sekarang foto hanya disimpan). Bisa lewat
+  server Raiku, tapi `/api/recognize` butuh beberapa frame berturut-turut.
+- Geofence dicek di HP; server belum menolak absen di luar radius.
+- Admin melihat foto selfie karyawan di rekap.
 - Lupa kata sandi / ganti kata sandi.
 - Liveness / anti-spoofing untuk selfie.
