@@ -43,9 +43,12 @@ class LocalDb {
 
 final _random = Random.secure();
 
+// Bukan `1 << 32`: di web (JavaScript) geser bit dipotong ke 32-bit, hasilnya 0
+// dan nextInt(0) melempar error.
 String newId() =>
     '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}'
-    '${_random.nextInt(1 << 32).toRadixString(36)}';
+    '${_random.nextInt(1 << 30).toRadixString(36)}'
+    '${_random.nextInt(1 << 30).toRadixString(36)}';
 
 String newSalt() =>
     base64Encode(List.generate(16, (_) => _random.nextInt(256)));
