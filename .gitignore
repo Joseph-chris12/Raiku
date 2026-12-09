@@ -18,6 +18,8 @@ data/gallery.npz
 # Models downloaded at runtime
 models/
 ~/.insightface/
+# ...kecuali model wajah yang dibundel ke aplikasi HP
+!mobile/assets/models/
 
 # Local config & secrets
 config.yaml

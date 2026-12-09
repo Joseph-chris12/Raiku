@@ -2,18 +2,21 @@ import 'package:flutter/foundation.dart';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/raiku_widgets.dart';
+import '../../../services/face/face_engine.dart';
 import '../../../services/location_service.dart';
 import '../../auth/application/auth_controller.dart';
 import '../application/attendance_providers.dart';
 import '../data/attendance_repository.dart';
 import '../domain/attendance_record.dart';
 
-/// Alur absen: 1) cek lokasi di dalam geofence kantor, 2) selfie, 3) kirim.
+/// Alur absen: 1) cek lokasi di dalam geofence kantor, 2) selfie dicocokkan
+/// dengan foto wajah terdaftar (supaya tidak bisa titip absen), 3) kirim.
 class ClockCapturePage extends ConsumerStatefulWidget {
   const ClockCapturePage({super.key, required this.type});
   final ClockType type;
@@ -22,7 +25,7 @@ class ClockCapturePage extends ConsumerStatefulWidget {
   ConsumerState<ClockCapturePage> createState() => _ClockCapturePageState();
 }
 
-enum _Step { locating, outside, camera, submitting }
+enum _Step { locating, outside, camera, verifying, submitting }
 
 class _ClockCapturePageState extends ConsumerState<ClockCapturePage> {
   _Step _step = _Step.locating;
@@ -33,9 +36,14 @@ class _ClockCapturePageState extends ConsumerState<ClockCapturePage> {
   CameraController? _camera;
   bool _noCamera = false;
 
+  /// Foto wajah terdaftar, diambil sekali per halaman.
+  Uint8List? _reference;
+
   @override
   void initState() {
     super.initState();
+    // Muat model wajah sambil menunggu GPS.
+    ref.read(faceEngineProvider).warmUp().ignore();
     _checkLocation();
   }
 
@@ -84,6 +92,8 @@ class _ClockCapturePageState extends ConsumerState<ClockCapturePage> {
   }
 
   Future<void> _startCamera() async {
+    // "Coba lagi" setelah gagal: pakai kamera yang sudah terbuka.
+    if (_camera != null || _noCamera) return;
     try {
       final cameras = await availableCameras();
       if (cameras.isEmpty) {
@@ -119,13 +129,77 @@ class _ClockCapturePageState extends ConsumerState<ClockCapturePage> {
     }
   }
 
-  Future<void> _captureAndSubmit({bool skipPhoto = false}) async {
+  /// Selfie dari kamera depan, atau dari galeri bila perangkat tidak punya
+  /// kamera (simulator, hanya build debug / mode mock).
+  Future<Uint8List?> _selfie({required bool fromGallery}) async {
+    if (!fromGallery) return (await _camera!.takePicture()).readAsBytes();
+    final file = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1200,
+      maxHeight: 1200,
+    );
+    return file?.readAsBytes();
+  }
+
+  void _fail(String message) => setState(() {
+    _error = message;
+    _errorNeedsSettings = false;
+    _step = _Step.camera;
+  });
+
+  Future<void> _captureAndSubmit({bool fromGallery = false}) async {
     final user = ref.read(authControllerProvider).user!;
     final geo = _geo!;
+    if (!user.hasFace) {
+      _fail(
+        'Foto wajah kamu belum didaftarkan. Minta admin menambahkan foto '
+        'wajah kamu di menu Karyawan.',
+      );
+      return;
+    }
+    final Uint8List? photo;
+    try {
+      photo = await _selfie(fromGallery: fromGallery);
+    } catch (e) {
+      _fail('Gagal mengambil foto: $e');
+      return;
+    }
+    if (photo == null) return;
+
+    setState(() => _step = _Step.verifying);
+    final FaceMatch match;
+    try {
+      final reference = _reference ??= await ref
+          .read(attendanceRepositoryProvider)
+          .myFacePhoto();
+      if (reference == null) {
+        _fail(
+          'Foto wajah kamu belum didaftarkan. Minta admin menambahkan foto '
+          'wajah kamu di menu Karyawan.',
+        );
+        return;
+      }
+      match = await ref.read(faceEngineProvider).verify(photo, reference);
+    } on FaceException catch (e) {
+      _fail(e.message);
+      return;
+    } on AttendanceException catch (e) {
+      _fail(e.message);
+      return;
+    } catch (e) {
+      _fail('Gagal mencocokkan wajah: $e');
+      return;
+    }
+    if (!match.matches) {
+      _fail(
+        'Wajah tidak cocok dengan foto terdaftar (kemiripan ${match.percent}%). '
+        'Absen harus dilakukan oleh karyawan yang bersangkutan.',
+      );
+      return;
+    }
+
     setState(() => _step = _Step.submitting);
     try {
-      final photo = skipPhoto ? null : await _camera!.takePicture();
-      final photoBytes = await photo?.readAsBytes();
       await ref
           .read(attendanceRepositoryProvider)
           .submit(
@@ -137,31 +211,24 @@ class _ClockCapturePageState extends ConsumerState<ClockCapturePage> {
               latitude: geo.position.latitude,
               longitude: geo.position.longitude,
               distanceMeters: geo.distanceMeters,
-              photoPath: photo?.path,
             ),
-            photo: photoBytes,
+            photo: photo,
+            faceScore: match.similarity,
           );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            widget.type == ClockType.clockIn
-                ? 'Absen masuk tercatat.'
-                : 'Absen pulang tercatat.',
+            '${widget.type == ClockType.clockIn ? 'Absen masuk' : 'Absen pulang'} '
+            'tercatat · wajah cocok ${match.percent}%.',
           ),
         ),
       );
       Navigator.of(context).pop(true);
     } on AttendanceException catch (e) {
-      setState(() {
-        _error = e.message;
-        _step = _Step.camera;
-      });
+      _fail(e.message);
     } catch (e) {
-      setState(() {
-        _error = 'Gagal mengirim absen: $e';
-        _step = _Step.camera;
-      });
+      _fail('Gagal mengirim absen: $e');
     }
   }
 
@@ -219,6 +286,12 @@ class _ClockCapturePageState extends ConsumerState<ClockCapturePage> {
               child: const Text('Cek ulang'),
             ),
           ],
+        );
+      case _Step.verifying:
+        return const _Message(
+          icon: Icons.face,
+          text: 'Mencocokkan wajah…',
+          loading: true,
         );
       case _Step.submitting:
         return const _Message(
@@ -293,10 +366,12 @@ class _ClockCapturePageState extends ConsumerState<ClockCapturePage> {
         ),
         const SizedBox(height: 12),
         if (_noCamera && (AppConfig.useMock || kDebugMode))
-          // Simulator iOS tidak punya kamera; jalur ini hanya ada di mode mock.
-          OutlinedButton(
-            onPressed: () => _captureAndSubmit(skipPhoto: true),
-            child: const Text('Lewati foto (mode mock)'),
+          // Simulator tidak punya kamera: pilih selfie dari galeri. Wajah
+          // tetap dicocokkan. Hanya ada di build debug / mode mock.
+          OutlinedButton.icon(
+            onPressed: () => _captureAndSubmit(fromGallery: true),
+            icon: const Icon(Icons.photo_library_outlined),
+            label: const Text('Pilih selfie dari galeri (debug)'),
           )
         else
           FilledButton.icon(

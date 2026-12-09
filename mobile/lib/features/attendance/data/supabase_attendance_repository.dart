@@ -33,7 +33,11 @@ class SupabaseAttendanceRepository implements AttendanceRepository {
   }
 
   @override
-  Future<ClockEvent> submit(ClockEvent event, {Uint8List? photo}) async {
+  Future<ClockEvent> submit(
+    ClockEvent event, {
+    Uint8List? photo,
+    double? faceScore,
+  }) async {
     final uid = _db.auth.currentUser?.id;
     if (uid == null) {
       throw const AttendanceException('Sesi habis. Silakan masuk lagi.');
@@ -61,6 +65,7 @@ class SupabaseAttendanceRepository implements AttendanceRepository {
             'longitude': event.longitude,
             'distance_m': event.distanceMeters,
             'photo_path': photoPath,
+            'face_score': faceScore,
           })
           .select()
           .single();
@@ -69,6 +74,27 @@ class SupabaseAttendanceRepository implements AttendanceRepository {
       throw AttendanceException('Gagal mengunggah foto: ${e.message}');
     } on sb.PostgrestException catch (e) {
       throw AttendanceException(e.message);
+    } catch (e) {
+      if (isNetworkError(e)) throw const AttendanceException(networkMessage);
+      rethrow;
+    }
+  }
+
+  @override
+  Future<Uint8List?> myFacePhoto() async {
+    final uid = _db.auth.currentUser?.id;
+    if (uid == null) return null;
+    try {
+      final row = await _db
+          .from('profiles')
+          .select('face_path')
+          .eq('user_id', uid)
+          .maybeSingle();
+      final path = row?['face_path'] as String?;
+      if (path == null) return null;
+      return await _db.storage.from('faces').download(path);
+    } on sb.StorageException catch (e) {
+      throw AttendanceException('Gagal mengambil foto wajah: ${e.message}');
     } catch (e) {
       if (isNetworkError(e)) throw const AttendanceException(networkMessage);
       rethrow;

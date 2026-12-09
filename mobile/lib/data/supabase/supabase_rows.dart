@@ -43,6 +43,7 @@ AppUser userFromRow(Map<String, dynamic> r, {Company? company}) => AppUser(
   employeeCode: r['employee_code'] as String?,
   department: (r['department'] as String?) ?? '',
   active: r['active'] == true,
+  hasFace: r['face_path'] != null,
 );
 
 /// Pesan error dari Edge Function (`{"error": "..."}`), atau null.

@@ -43,6 +43,9 @@ dependencies:
   crypto: ^3.0.8
   supabase_flutter: ^2.18.4
   http: ^1.6.0
+  flutter_onnxruntime: ^1.10.0
+  image: ^4.13.1
+  image_picker: ^1.2.4
 
 dev_dependencies:
   flutter_test:
@@ -65,6 +68,11 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  # Model wajah InsightFace buffalo_s (lisensi non-komersial, lihat README).
+  assets:
+    - assets/models/det_500m.onnx
+    - assets/models/w600k_mbf.onnx
 
   # Font yang sama dengan web Raiku (raiku/web/static/fonts), dikonversi ke TTF.
   fonts:

@@ -1,10 +1,14 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/raiku_widgets.dart';
+import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/app_user.dart';
 import '../application/member_providers.dart';
+import 'face_photo_field.dart';
 
 /// Daftar karyawan perusahaan, dengan tombol aktif/nonaktif.
 class MembersTab extends ConsumerWidget {
@@ -120,17 +124,47 @@ class _MemberRow extends ConsumerWidget {
                   style: muted,
                 ),
                 const SizedBox(height: 6),
-                member.active
-                    ? const Tag(
-                        'Aktif',
-                        foreground: Raiku.ok,
-                        borderColor: Raiku.ok,
-                      )
-                    : const Tag(
-                        'Nonaktif',
-                        background: Raiku.paper,
-                        foreground: Raiku.muted,
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    member.active
+                        ? const Tag(
+                            'Aktif',
+                            foreground: Raiku.ok,
+                            borderColor: Raiku.ok,
+                          )
+                        : const Tag(
+                            'Nonaktif',
+                            background: Raiku.paper,
+                            foreground: Raiku.muted,
+                          ),
+                    if (!member.hasFace)
+                      const Tag(
+                        'Belum ada foto wajah',
+                        foreground: Raiku.bad,
+                        borderColor: Raiku.bad,
                       ),
+                  ],
+                ),
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size(0, 36),
+                  ),
+                  onPressed: () async {
+                    final saved = await Navigator.of(context).push<bool>(
+                      MaterialPageRoute(
+                        builder: (_) => _FacePhotoPage(member: member),
+                      ),
+                    );
+                    if (saved == true) ref.invalidate(membersProvider);
+                  },
+                  icon: const Icon(Icons.face_outlined, size: 18),
+                  label: Text(
+                    member.hasFace ? 'Ganti foto wajah' : 'Tambah foto wajah',
+                  ),
+                ),
               ],
             ),
           ),
@@ -149,6 +183,82 @@ class _MemberRow extends ConsumerWidget {
             child: Text(member.active ? 'Nonaktifkan' : 'Aktifkan lagi'),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Admin mengganti foto wajah terdaftar karyawan.
+class _FacePhotoPage extends ConsumerStatefulWidget {
+  const _FacePhotoPage({required this.member});
+  final AppUser member;
+
+  @override
+  ConsumerState<_FacePhotoPage> createState() => _FacePhotoPageState();
+}
+
+class _FacePhotoPageState extends ConsumerState<_FacePhotoPage> {
+  Uint8List? _face;
+  bool _saving = false;
+  String? _error;
+
+  Future<void> _save() async {
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await ref.read(memberRepositoryProvider).setFace(widget.member, _face!);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Foto wajah ${widget.member.name} disimpan.')),
+      );
+      Navigator.of(context).pop(true);
+    } on AuthException catch (e) {
+      setState(() => _error = e.message);
+    } catch (e) {
+      setState(() => _error = 'Gagal menyimpan: $e');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = widget.member;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Foto wajah')),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              PageHeading(
+                '${m.employeeCode ?? ''} · ${m.name}',
+                sub: 'Selfie saat absen dicocokkan dengan foto ini.',
+              ),
+              RaikuCard(
+                child: FacePhotoField(
+                  onChanged: (jpeg) => setState(() => _face = jpeg),
+                ),
+              ),
+              if (_error != null) ...[
+                MsgBlock(_error!, kind: MsgKind.bad),
+                const SizedBox(height: 16),
+              ],
+              FilledButton(
+                onPressed: _face == null || _saving ? null : _save,
+                child: _saving
+                    ? const SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Simpan foto wajah'),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

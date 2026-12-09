@@ -28,6 +28,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Kamera dipakai untuk foto wajah saat absen.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Foto dari galeri dipakai sebagai foto wajah karyawan.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Lokasi dipakai untuk memastikan kamu absen di area kantor.</string>
 	<key>UIApplicationSceneManifest</key>

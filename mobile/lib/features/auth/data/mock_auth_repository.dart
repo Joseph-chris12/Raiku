@@ -4,16 +4,16 @@ import 'account_rows.dart';
 import 'auth_repository.dart';
 
 class MockAuthRepository implements AuthRepository {
-  static const _sessionKey = 'session_email';
+  static const sessionKey = 'session_email';
 
   @override
   Future<AppUser?> restoreSession() async {
     final db = await LocalDb.open();
-    final email = db.getValue(_sessionKey);
+    final email = db.getValue(sessionKey);
     if (email == null) return null;
     final row = findAccount(db, email);
     if (row == null || row['active'] != true) {
-      await db.setValue(_sessionKey, null);
+      await db.setValue(sessionKey, null);
       return null;
     }
     return accountFromRow(db, row);
@@ -35,7 +35,7 @@ class MockAuthRepository implements AuthRepository {
         'Akun ini dinonaktifkan. Hubungi admin perusahaan.',
       );
     }
-    await db.setValue(_sessionKey, row['email'] as String);
+    await db.setValue(sessionKey, row['email'] as String);
     return accountFromRow(db, row);
   }
 
@@ -74,13 +74,13 @@ class MockAuthRepository implements AuthRepository {
       'active': true,
     };
     await db.save('accounts', db.table('accounts')..add(row));
-    await db.setValue(_sessionKey, normalized);
+    await db.setValue(sessionKey, normalized);
     return accountFromRow(db, row);
   }
 
   @override
   Future<void> signOut() async {
     final db = await LocalDb.open();
-    await db.setValue(_sessionKey, null);
+    await db.setValue(sessionKey, null);
   }
 }

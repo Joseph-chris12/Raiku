@@ -11,9 +11,11 @@ void main() {
     ParsedMapsLink p(String url) => parseMapsUrl(Uri.parse(url));
 
     test('prefers the pin (!3d!4d) over the viewport centre (@)', () {
-      final r = p('https://www.google.com/maps/place/Monumen+Nasional/'
-          '@-6.1753924,106.8249641,17z/data=!3m1!4b1!4m6!3m5!1s0x2e69f5d2e764b12d:0x3d2ad6e1e0e9bcc8'
-          '!8m2!3d-6.1753924!4d106.8271528!16zL20vMDNqMnI1');
+      final r = p(
+        'https://www.google.com/maps/place/Monumen+Nasional/'
+        '@-6.1753924,106.8249641,17z/data=!3m1!4b1!4m6!3m5!1s0x2e69f5d2e764b12d:0x3d2ad6e1e0e9bcc8'
+        '!8m2!3d-6.1753924!4d106.8271528!16zL20vMDNqMnI1',
+      );
       expect(r.name, 'Monumen Nasional');
       expect(r.latitude, -6.1753924);
       expect(r.longitude, 106.8271528);
@@ -33,7 +35,10 @@ void main() {
 
     test('reads geo: URIs and rejects impossible values', () {
       expect(p('geo:-6.9,107.6').longitude, 107.6);
-      expect(p('https://www.google.com/maps/@95.0,200.0,15z').hasCoordinates, isFalse);
+      expect(
+        p('https://www.google.com/maps/@95.0,200.0,15z').hasCoordinates,
+        isFalse,
+      );
     });
 
     test('readMapsLink explains links without coordinates', () async {
@@ -58,23 +63,46 @@ void main() {
     test('is unset for a new company, then saved per company', () async {
       final auth = MockAuthRepository();
       final maju = await auth.registerCompany(
-          companyName: 'PT Maju', adminName: 'A', email: 'a@maju.test', password: 'rahasia123');
+        companyName: 'PT Maju',
+        adminName: 'A',
+        email: 'a@maju.test',
+        password: 'rahasia123',
+      );
       final jaya = await auth.registerCompany(
-          companyName: 'CV Jaya', adminName: 'B', email: 'b@jaya.test', password: 'rahasia123');
+        companyName: 'CV Jaya',
+        adminName: 'B',
+        email: 'b@jaya.test',
+        password: 'rahasia123',
+      );
       expect(maju.company.office, isNull);
 
       await MockCompanyRepository().setOffice(
         maju.company.id,
-        const OfficeLocation(name: 'Gedung A', latitude: -6.2, longitude: 106.8, radiusMeters: 120),
+        const OfficeLocation(
+          name: 'Gedung A',
+          latitude: -6.2,
+          longitude: 106.8,
+          radiusMeters: 120,
+        ),
       );
 
-      final again = await auth.signIn(email: 'a@maju.test', password: 'rahasia123');
+      final again = await auth.signIn(
+        email: 'a@maju.test',
+        password: 'rahasia123',
+      );
       expect(again.company.office?.name, 'Gedung A');
       expect(again.company.office?.radiusMeters, 120);
 
-      final other = await auth.signIn(email: 'b@jaya.test', password: 'rahasia123');
+      final other = await auth.signIn(
+        email: 'b@jaya.test',
+        password: 'rahasia123',
+      );
       expect(other.company.id, jaya.company.id);
-      expect(other.company.office, isNull, reason: 'office belongs to one company only');
+      expect(
+        other.company.office,
+        isNull,
+        reason: 'office belongs to one company only',
+      );
     });
 
     test('isValidCoordinate rejects 0,0 and out-of-range values', () {

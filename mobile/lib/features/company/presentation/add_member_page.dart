@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,8 +8,11 @@ import '../../../core/widgets/raiku_widgets.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../auth/data/auth_repository.dart';
 import '../application/member_providers.dart';
+import 'face_photo_field.dart';
 
-/// Admin mendaftarkan karyawan baru ke perusahaannya.
+/// Admin mendaftarkan karyawan baru ke perusahaannya: foto wajah dulu
+/// (dicocokkan dengan selfie saat absen, supaya tidak bisa titip absen),
+/// lalu data akun.
 class AddMemberPage extends ConsumerStatefulWidget {
   const AddMemberPage({super.key});
 
@@ -21,6 +26,7 @@ class _AddMemberPageState extends ConsumerState<AddMemberPage> {
   final _email = TextEditingController();
   final _department = TextEditingController();
   final _password = TextEditingController();
+  Uint8List? _face;
   bool _busy = false;
   String? _error;
 
@@ -33,7 +39,14 @@ class _AddMemberPageState extends ConsumerState<AddMemberPage> {
   }
 
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
+    final formOk = _formKey.currentState!.validate();
+    if (_face == null) {
+      setState(
+        () => _error = 'Ambil atau unggah foto wajah karyawan terlebih dahulu.',
+      );
+      return;
+    }
+    if (!formOk) return;
     final admin = ref.read(authControllerProvider).user!;
     setState(() {
       _busy = true;
@@ -47,6 +60,7 @@ class _AddMemberPageState extends ConsumerState<AddMemberPage> {
             name: _name.text,
             email: _email.text,
             password: _password.text,
+            facePhoto: _face!,
             department: _department.text,
           );
       if (!mounted) return;
@@ -83,49 +97,69 @@ class _AddMemberPageState extends ConsumerState<AddMemberPage> {
                   sub:
                       'Karyawan ini bisa absen di $company. Kode karyawan dibuat otomatis.',
                 ),
-                TextFormField(
-                  controller: _name,
-                  textCapitalization: TextCapitalization.words,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(labelText: 'Nama lengkap'),
-                  validator: (v) => Validators.required(v, 'Nama'),
-                ),
-                const SizedBox(height: 20),
-                TextFormField(
-                  controller: _email,
-                  keyboardType: TextInputType.emailAddress,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: 'Email karyawan',
-                  ),
-                  validator: Validators.email,
-                ),
-                const SizedBox(height: 20),
-                TextFormField(
-                  controller: _department,
-                  textCapitalization: TextCapitalization.words,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: 'Departemen',
-                    hintText: 'Opsional',
+                RaikuCard(
+                  title: '1 · Foto wajah',
+                  child: FacePhotoField(
+                    onChanged: (jpeg) => setState(() {
+                      _face = jpeg;
+                      if (jpeg != null) _error = null;
+                    }),
                   ),
                 ),
-                const SizedBox(height: 20),
-                TextFormField(
-                  controller: _password,
-                  obscureText: true,
-                  onFieldSubmitted: (_) => _submit(),
-                  decoration: const InputDecoration(
-                    labelText: 'Kata sandi awal',
-                    helperText: 'Berikan ke karyawan untuk login pertama kali.',
+                RaikuCard(
+                  title: '2 · Data karyawan',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      TextFormField(
+                        controller: _name,
+                        textCapitalization: TextCapitalization.words,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          labelText: 'Nama lengkap',
+                        ),
+                        validator: (v) => Validators.required(v, 'Nama'),
+                      ),
+                      const SizedBox(height: 20),
+                      TextFormField(
+                        controller: _email,
+                        keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          labelText: 'Email karyawan',
+                        ),
+                        validator: Validators.email,
+                      ),
+                      const SizedBox(height: 20),
+                      TextFormField(
+                        controller: _department,
+                        textCapitalization: TextCapitalization.words,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          labelText: 'Departemen',
+                          hintText: 'Opsional',
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      TextFormField(
+                        controller: _password,
+                        obscureText: true,
+                        onFieldSubmitted: (_) => _submit(),
+                        decoration: const InputDecoration(
+                          labelText: 'Kata sandi awal',
+                          helperText:
+                              'Berikan ke karyawan untuk login pertama kali.',
+                        ),
+                        validator: Validators.password,
+                      ),
+                    ],
                   ),
-                  validator: Validators.password,
                 ),
                 if (_error != null) ...[
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 4),
                   MsgBlock(_error!, kind: MsgKind.bad),
                 ],
-                const SizedBox(height: 28),
+                const SizedBox(height: 16),
                 FilledButton(
                   onPressed: _busy ? null : _submit,
                   child: _busy

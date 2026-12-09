@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
 import '../../../data/supabase/supabase_rows.dart';
@@ -51,6 +54,7 @@ class SupabaseMemberRepository implements MemberRepository {
     required String name,
     required String email,
     required String password,
+    required Uint8List facePhoto,
     String department = '',
   }) async {
     final Map<String, dynamic> profile;
@@ -62,6 +66,7 @@ class SupabaseMemberRepository implements MemberRepository {
           'email': normalizeEmail(email),
           'password': password,
           'department': department.trim(),
+          'photo': base64Encode(facePhoto),
         },
       );
       profile = (res.data as Map)['profile'] as Map<String, dynamic>;
@@ -79,6 +84,45 @@ class SupabaseMemberRepository implements MemberRepository {
         .eq('user_id', profile['user_id'] as String)
         .single();
     return userFromRow(row);
+  }
+
+  /// Foto disimpan admin langsung ke Storage (RLS: hanya admin perusahaan
+  /// itu). Path sama dengan yang dibuat `create-member`, jadi cukup ditimpa.
+  @override
+  Future<void> setFace(AppUser member, Uint8List facePhoto) async {
+    try {
+      final row = await _db
+          .from('profiles')
+          .select('user_id')
+          .eq('email', normalizeEmail(member.email))
+          .single();
+      final path = '${member.company.id}/${row['user_id']}.jpg';
+      await _db.storage
+          .from('faces')
+          .uploadBinary(
+            path,
+            facePhoto,
+            fileOptions: const sb.FileOptions(
+              contentType: 'image/jpeg',
+              upsert: true,
+            ),
+          );
+      final updated = await _db
+          .from('profiles')
+          .update({'face_path': path})
+          .eq('email', normalizeEmail(member.email))
+          .select('user_id');
+      if (updated.isEmpty) {
+        throw const AuthException(
+          'Hanya admin yang bisa mengganti foto wajah.',
+        );
+      }
+    } on sb.StorageException catch (e) {
+      throw AuthException('Gagal mengunggah foto wajah: ${e.message}');
+    } catch (e) {
+      if (isNetworkError(e)) throw const AuthException(networkMessage);
+      rethrow;
+    }
   }
 
   @override

@@ -26,4 +26,11 @@ class AppConfig {
     'REJECT_FAKE_GPS',
     defaultValue: kReleaseMode,
   );
+
+  /// Batas kemiripan wajah (kosinus ArcFace, 0..1) agar selfie dianggap
+  /// orang yang sama dengan foto terdaftar. Orang berbeda biasanya < 0,25,
+  /// orang yang sama biasanya > 0,5.
+  static final double faceMatchThreshold =
+      double.tryParse(const String.fromEnvironment('FACE_MATCH_THRESHOLD')) ??
+      0.40;
 }

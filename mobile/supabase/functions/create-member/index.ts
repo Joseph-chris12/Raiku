@@ -1,6 +1,8 @@
 // Admin mendaftarkan karyawan baru di perusahaannya. Pemanggil diverifikasi
 // dari JWT-nya sendiri: harus admin aktif. Perusahaan diambil dari profil
 // admin, bukan dari body, jadi tidak bisa menambah ke perusahaan lain.
+// Foto wajah (JPEG, base64) wajib: disimpan di bucket `faces` untuk
+// mencocokkan selfie saat absen.
 import { admin, cors, fail, isDuplicateEmail, json, validateAccount } from "../_shared/http.ts";
 
 Deno.serve(async (req) => {
@@ -33,6 +35,8 @@ Deno.serve(async (req) => {
   const email = str("email").toLowerCase();
   const password = typeof body.password === "string" ? body.password : "";
   if (!name) return fail("Isi nama karyawan.");
+  const photo = decodeJpeg(body.photo);
+  if (typeof photo === "string") return fail(photo);
   const invalid = validateAccount(email, password);
   if (invalid) return fail(invalid);
 
@@ -49,6 +53,21 @@ Deno.serve(async (req) => {
     return fail("Gagal membuat akun. Coba lagi.", 500);
   }
   const userId = created.user.id;
+
+  const facePath = `${me.company_id}/${userId}.jpg`;
+  const undo = async (message: string) => {
+    await db.storage.from("faces").remove([facePath]);
+    await db.auth.admin.deleteUser(userId); // profil ikut terhapus (cascade)
+    return fail(message, 500);
+  };
+
+  const { error: upErr } = await db.storage
+    .from("faces")
+    .upload(facePath, photo, { contentType: "image/jpeg", upsert: true });
+  if (upErr) {
+    console.error("upload", upErr.message);
+    return undo("Gagal menyimpan foto wajah. Coba lagi.");
+  }
 
   // Kode berikutnya: E + (jumlah kode yang sudah ada + 1). Coba ulang bila
   // bentrok dengan pendaftaran lain di waktu yang sama.
@@ -69,6 +88,7 @@ Deno.serve(async (req) => {
         role: "user",
         employee_code: code,
         department,
+        face_path: facePath,
       })
       .select()
       .single();
@@ -78,6 +98,19 @@ Deno.serve(async (req) => {
       break;
     }
   }
-  await db.auth.admin.deleteUser(userId);
-  return fail("Gagal menyimpan karyawan. Coba lagi.", 500);
+  return undo("Gagal menyimpan karyawan. Coba lagi.");
 });
+
+/** Foto wajah dari body: base64 JPEG, maks 2 MB. String = pesan error. */
+function decodeJpeg(v: unknown): Uint8Array | string {
+  if (typeof v !== "string" || !v) return "Ambil foto wajah karyawan terlebih dahulu.";
+  let bytes: Uint8Array;
+  try {
+    bytes = Uint8Array.from(atob(v), (c) => c.charCodeAt(0));
+  } catch {
+    return "Foto wajah tidak valid.";
+  }
+  if (bytes.length > 2 * 1024 * 1024) return "Foto wajah maksimal 2 MB.";
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return "Foto wajah harus JPEG.";
+  return bytes;
+}

@@ -1,6 +1,9 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import '../../../data/local_db.dart';
+import '../../auth/data/account_rows.dart';
+import '../../auth/data/mock_auth_repository.dart';
 import '../../auth/domain/app_user.dart';
 import '../domain/attendance_record.dart';
 import 'attendance_repository.dart';
@@ -8,10 +11,22 @@ import 'attendance_repository.dart';
 /// Absensi di [LocalDb] (tabel `events`), terpisah per perusahaan.
 class MockAttendanceRepository implements AttendanceRepository {
   @override
-  Future<ClockEvent> submit(ClockEvent event, {Uint8List? photo}) async {
+  Future<ClockEvent> submit(
+    ClockEvent event, {
+    Uint8List? photo,
+    double? faceScore,
+  }) async {
     final db = await LocalDb.open();
     await db.save('events', db.table('events')..add(event.toRow()));
     return event;
+  }
+
+  @override
+  Future<Uint8List?> myFacePhoto() async {
+    final db = await LocalDb.open();
+    final email = db.getValue(MockAuthRepository.sessionKey);
+    final face = email == null ? null : findAccount(db, email)?['face'];
+    return face == null ? null : base64Decode(face as String);
   }
 
   @override

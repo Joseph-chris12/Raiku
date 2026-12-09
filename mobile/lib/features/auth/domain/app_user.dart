@@ -22,6 +22,7 @@ class AppUser {
     this.employeeCode,
     this.department = '',
     this.active = true,
+    this.hasFace = false,
   });
 
   final String email;
@@ -35,6 +36,9 @@ class AppUser {
 
   /// Karyawan nonaktif tidak bisa login.
   final bool active;
+
+  /// Sudah punya foto wajah terdaftar (untuk dicocokkan saat absen).
+  final bool hasFace;
 
   bool get isAdmin => role == UserRole.admin;
 }

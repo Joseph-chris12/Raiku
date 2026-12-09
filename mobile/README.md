@@ -10,14 +10,43 @@ dan karyawannya sendiri; data tidak tercampur antar perusahaan.
    dibuat dan email itu menjadi **admin**-nya, lalu langsung masuk.
 3. **Admin** → tab *Kehadiran* (rekap per tanggal: Hadir / Telat / Alpa / Belum
    lengkap) dan tab *Karyawan* (tambah karyawan, aktif/nonaktifkan akun).
+   Saat menambah karyawan, **foto wajah wajib diambil/diunggah dulu** (harus
+   satu wajah yang jelas); foto ini dicocokkan dengan selfie saat absen supaya
+   tidak bisa titip absen. Admin bisa mengganti foto wajah dari daftar karyawan.
    Karyawan diberi kode otomatis per perusahaan (E001, E002, …).
    Ikon ⚙ → **Lokasi kantor**: atur titik kantor dan radius absen perusahaan
    (pakai lokasi HP sekarang, tempel link Google Maps, atau ketik koordinat).
    Selama belum diatur, karyawan belum bisa absen.
 4. **Masuk** → admin maupun karyawan login dengan email; aplikasi mengarahkan ke
    `/admin` atau `/user` sesuai peran.
-5. **Karyawan** → absen masuk/pulang (cek GPS di area kantor → selfie → kirim),
-   riwayat hari ini.
+5. **Karyawan** → absen masuk/pulang (cek GPS di area kantor → selfie →
+   cocokkan wajah dengan foto terdaftar → kirim), riwayat hari ini. Kalau
+   wajah tidak cocok, absen ditolak.
+
+## Verifikasi wajah (anti titip absen)
+
+Berjalan **di HP/browser**, tanpa server tambahan, memakai model InsightFace
+`buffalo_s` lewat ONNX Runtime (`flutter_onnxruntime`; di web onnxruntime-web
+dari CDN jsDelivr, lihat `web/index.html`):
+
+1. `det_500m.onnx` (SCRFD, 2,5 MB): cari wajah dan 5 titik (mata, hidung, mulut).
+2. Wajah diluruskan ke 112×112, lalu `w600k_mbf.onnx` (MobileFaceNet ArcFace,
+   13,6 MB) menghasilkan vektor 512 angka.
+3. Kemiripan kosinus selfie vs foto terdaftar ≥ `FACE_MATCH_THRESHOLD`
+   (default 0,40) = cocok. Pada uji coba: orang yang sama 0,95, orang berbeda 0,22.
+
+Kode di `lib/services/face/` (`face_math.dart` diuji terhadap hasil InsightFace
+Python di `test/face_math_test.dart`). Foto wajah disimpan di bucket privat
+`faces` (`<company_id>/<user_id>.jpg`): karyawan hanya bisa membaca fotonya
+sendiri dan tidak bisa menggantinya; hanya admin yang bisa mengunggah/mengganti.
+Skor kemiripan tiap absen disimpan di `attendance_events.face_score`.
+
+**Lisensi model:** model InsightFace hanya untuk penggunaan **non-komersial /
+riset**. Untuk dipakai komersial perlu lisensi dari InsightFace atau ganti
+dengan model berlisensi bebas.
+
+Batasan: belum ada *liveness* (foto/layar berisi wajah karyawan masih bisa
+lolos), dan pencocokan dilakukan di perangkat, jadi skor dilaporkan klien.
 
 ## Tampilan
 
@@ -36,8 +65,8 @@ ada di `supabase/migrations/`, Edge Function di `supabase/functions/`.
 | Tabel | Kolom penting |
 |---|---|
 | `companies` | `id`, `name`, `office_name`, `office_lat`, `office_lng`, `office_radius_m` |
-| `profiles` | `user_id` (= akun Supabase Auth), `company_id`, `email`, `role` (admin/user), `employee_code`, `department`, `active` |
-| `attendance_events` | `company_id`, `user_id`, `employee_code`, `type`, `ts`, lokasi, jarak, `photo_path` |
+| `profiles` | `user_id` (= akun Supabase Auth), `company_id`, `email`, `role` (admin/user), `employee_code`, `department`, `active`, `face_path` |
+| `attendance_events` | `company_id`, `user_id`, `employee_code`, `type`, `ts`, lokasi, jarak, `photo_path`, `face_score` |
 
 - **Login** pakai Supabase Auth (email + kata sandi).
 - **RLS** di semua tabel: anggota hanya melihat perusahaannya sendiri; karyawan
@@ -50,7 +79,8 @@ ada di `supabase/migrations/`, Edge Function di `supabase/functions/`.
 - **Edge Function** (butuh kunci server, jadi tidak di aplikasi):
   - `register-company`: buat perusahaan + akun admin (tanpa email konfirmasi).
   - `create-member`: admin menambah karyawan; perusahaan diambil dari profil
-    admin, kode karyawan (E001, …) dibuat otomatis.
+    admin, kode karyawan (E001, …) dibuat otomatis. Foto wajah (JPEG) wajib
+    dan disimpan ke bucket `faces`; kalau gagal, akun dibatalkan.
 
 Kunci yang ada di aplikasi (`lib/core/config/app_config.dart`) adalah kunci
 *publishable*: memang untuk klien dan aman disebar; keamanan data dijaga RLS.
@@ -78,7 +108,8 @@ xcrun simctl location booted set -6.175392,106.827153
 ```
 
 Simulator tidak punya kamera; di build debug (dan mode mock) muncul tombol
-"Lewati foto".
+"Pilih selfie dari galeri (debug)" yang tetap melewati pencocokan wajah.
+Minimal iOS 16 (syarat ONNX Runtime).
 
 ## Versi web (Vercel)
 
@@ -104,6 +135,7 @@ Kamera dan GPS di browser hanya jalan lewat HTTPS (Vercel sudah HTTPS).
 | `SUPABASE_URL` | proyek `raiku-absen` | Alamat proyek Supabase |
 | `SUPABASE_KEY` | kunci publishable `raiku-absen` | Kunci klien Supabase |
 | `REJECT_FAKE_GPS` | `true` di build release | Tolak lokasi palsu / simulasi |
+| `FACE_MATCH_THRESHOLD` | `0.40` | Batas kemiripan wajah (0..1) agar absen diterima |
 
 Titik kantor dan radius diatur per perusahaan oleh admin di aplikasi (tidak
 lagi di `app_config.dart`). Link Google Maps dibaca tanpa API key: koordinat
@@ -117,7 +149,8 @@ lib/
   core/        config, router (penjaga peran), theme, widgets bersama, validators
   data/        supabase/ (konversi baris), local_db.dart (mode mock)
   services/    location_service.dart (izin GPS, geofence, deteksi fake GPS),
-               maps_link/ (baca koordinat dari link Google Maps)
+               maps_link/ (baca koordinat dari link Google Maps),
+               face/ (deteksi + pencocokan wajah di perangkat)
   features/
     auth/        sambutan, daftar perusahaan, login, sesi (AuthRepository)
     company/     karyawan (MemberRepository) + lokasi kantor (CompanyRepository)
@@ -131,9 +164,8 @@ Supabase dan mock, jadi halaman tidak tahu data disimpan di mana.
 
 ## Belum dikerjakan
 
-- Verifikasi wajah dari selfie (sekarang foto hanya disimpan). Bisa lewat
-  server Raiku, tapi `/api/recognize` butuh beberapa frame berturut-turut.
 - Geofence dicek di HP; server belum menolak absen di luar radius.
 - Admin melihat foto selfie karyawan di rekap.
 - Lupa kata sandi / ganti kata sandi.
-- Liveness / anti-spoofing untuk selfie.
+- Liveness / anti-spoofing untuk selfie (foto dari foto masih bisa lolos).
+- Pencocokan wajah di server (sekarang di HP; skor dikirim aplikasi).
