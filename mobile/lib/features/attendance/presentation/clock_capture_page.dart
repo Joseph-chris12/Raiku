@@ -16,6 +16,7 @@ import '../../auth/application/auth_controller.dart';
 import '../application/attendance_providers.dart';
 import '../data/attendance_repository.dart';
 import '../domain/attendance_record.dart';
+import 'attendance_slip_page.dart';
 
 /// Alur absen: 1) cek lokasi di dalam geofence kantor, 2) selfie dicocokkan
 /// dengan wajah terdaftar dan absen terbaru (supaya tidak bisa titip absen),
@@ -55,6 +56,13 @@ class _ClockCapturePageState extends ConsumerState<ClockCapturePage> {
   void dispose() {
     _camera?.dispose();
     super.dispose();
+  }
+
+  /// Matikan kamera (mis. saat slip tampil); preview tidak tampil lagi.
+  void _stopCamera() {
+    final c = _camera;
+    _camera = null;
+    c?.dispose();
   }
 
   Future<void> _checkLocation() async {
@@ -231,7 +239,7 @@ class _ClockCapturePageState extends ConsumerState<ClockCapturePage> {
 
     setState(() => _step = _Step.submitting);
     try {
-      await ref
+      final saved = await ref
           .read(attendanceRepositoryProvider)
           .submit(
             ClockEvent(
@@ -247,14 +255,20 @@ class _ClockCapturePageState extends ConsumerState<ClockCapturePage> {
             faceEmbedding: selfie.embedding,
           );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '${widget.type == ClockType.clockIn ? 'Absen masuk' : 'Absen pulang'} '
-            'tercatat · wajah cocok ${verdict.percent}%.',
+      _stopCamera();
+      await Navigator.of(context).push(
+        PageRouteBuilder<void>(
+          fullscreenDialog: true,
+          pageBuilder: (_, _, _) => AttendanceSlipPage(
+            event: saved,
+            name: user.name,
+            schedule: user.company.schedule,
           ),
+          transitionsBuilder: (_, a, _, child) =>
+              FadeTransition(opacity: a, child: child),
         ),
       );
+      if (!mounted) return;
       Navigator.of(context).pop(true);
     } on AttendanceException catch (e) {
       _fail(e.message);

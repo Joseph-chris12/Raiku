@@ -18,8 +18,8 @@ class SupabaseAttendanceRepository implements AttendanceRepository {
 
   /// Kolom absen tanpa embedding wajah (besar dan tidak perlu di rekap).
   static const _columns =
-      'company_id, employee_code, type, ts, latitude, longitude, distance_m, '
-      'photo_path';
+      'id, company_id, employee_code, type, ts, latitude, longitude, '
+      'distance_m, photo_path, face_score';
 
   static ClockEvent _fromRow(Map<String, dynamic> r) => ClockEvent(
     companyId: r['company_id'] as String,
@@ -30,6 +30,8 @@ class SupabaseAttendanceRepository implements AttendanceRepository {
     longitude: (r['longitude'] as num).toDouble(),
     distanceMeters: (r['distance_m'] as num).toDouble(),
     photoPath: r['photo_path'] as String?,
+    id: (r['id'] as num?)?.toInt(),
+    faceScore: (r['face_score'] as num?)?.toDouble(),
   );
 
   /// Rentang satu hari lokal, dalam UTC untuk query.

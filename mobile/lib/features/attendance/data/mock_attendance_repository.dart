@@ -39,10 +39,11 @@ class MockAttendanceRepository implements AttendanceRepository {
     }
     final verdict = evaluateFace(faceEmbedding, reference);
     if (verdict is! FaceAccepted) throw AttendanceException(verdict.message);
+    final events = db.table('events');
     final row = event.toRow()
+      ..['id'] = events.length + 1
       ..['face_embedding'] = faceEmbedding
       ..['face_score'] = verdict.similarity;
-    final events = db.table('events');
     // Embedding wajah hanya disimpan selama FacePolicy.window.
     final cutoff = DateTime.now().subtract(FacePolicy.window);
     for (final r in events) {
@@ -51,7 +52,7 @@ class MockAttendanceRepository implements AttendanceRepository {
       }
     }
     await db.save('events', events..add(row));
-    return event;
+    return ClockEvent.fromRow(row);
   }
 
   @override

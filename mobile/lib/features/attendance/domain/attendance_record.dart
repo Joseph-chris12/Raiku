@@ -25,6 +25,8 @@ class ClockEvent {
     required this.longitude,
     required this.distanceMeters,
     this.photoPath,
+    this.id,
+    this.faceScore,
   });
 
   final String companyId;
@@ -37,6 +39,12 @@ class ClockEvent {
   /// Jarak ke titik kantor saat absen.
   final double distanceMeters;
   final String? photoPath;
+
+  /// Nomor absen di database (diisi setelah tersimpan).
+  final int? id;
+
+  /// Kemiripan wajah 0..1 yang dihitung server (diisi setelah tersimpan).
+  final double? faceScore;
 
   Map<String, dynamic> toRow() => {
     'company_id': companyId,
@@ -58,6 +66,8 @@ class ClockEvent {
     longitude: (r['longitude'] as num).toDouble(),
     distanceMeters: (r['distance_m'] as num).toDouble(),
     photoPath: r['photo_path'] as String?,
+    id: (r['id'] as num?)?.toInt(),
+    faceScore: (r['face_score'] as num?)?.toDouble(),
   );
 }
 
