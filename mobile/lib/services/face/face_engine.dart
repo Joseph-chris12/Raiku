@@ -3,7 +3,6 @@ import 'package:flutter_onnxruntime/flutter_onnxruntime.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image/image.dart' as img;
 
-import '../../core/config/app_config.dart';
 import 'face_math.dart';
 
 /// Wajah tidak bisa dipakai (tidak ada, lebih dari satu, terlalu kecil, ...).
@@ -22,16 +21,6 @@ class FaceAnalysis {
 
   /// Jumlah wajah yang terdeteksi di foto.
   final int faceCount;
-}
-
-/// Hasil pencocokan selfie dengan foto wajah terdaftar.
-class FaceMatch {
-  const FaceMatch(this.similarity);
-
-  /// Kemiripan kosinus (-1..1); di atas [AppConfig.faceMatchThreshold] = cocok.
-  final double similarity;
-  bool get matches => similarity >= AppConfig.faceMatchThreshold;
-  int get percent => (similarity.clamp(0, 1) * 100).round();
 }
 
 /// Pengenalan wajah di perangkat: deteksi wajah (SCRFD `det_500m`) lalu
@@ -149,18 +138,10 @@ class FaceEngine {
       await input.dispose();
     }
   }
-
-  /// Bandingkan [selfie] dengan [reference] (foto wajah terdaftar).
-  Future<FaceMatch> verify(Uint8List selfie, Uint8List reference) async {
-    final ref = await analyze(reference);
-    final now = await analyze(selfie);
-    return FaceMatch(cosine(ref.embedding, now.embedding));
-  }
 }
 
 /// Ubah foto apa pun (HEIC sudah dikonversi image_picker, PNG, JPEG besar)
-/// jadi JPEG tegak maksimal 800 px, supaya kecil diunggah dan diterima
-/// bucket `faces` (hanya JPEG).
+/// jadi JPEG tegak maksimal 800 px sebelum dianalisis.
 Uint8List normalizePhoto(Uint8List bytes, {int maxSide = 800}) {
   var image = img.decodeImage(bytes);
   if (image == null) throw const FaceException('Foto tidak bisa dibaca.');

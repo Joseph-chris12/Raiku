@@ -9,10 +9,11 @@ import '../../../core/widgets/raiku_widgets.dart';
 import '../../../services/face/face_engine.dart';
 
 /// Ambil/unggah foto wajah karyawan dan langsung cek: harus ada tepat satu
-/// wajah yang cukup besar. [onChanged] menerima JPEG yang lolos, atau null.
+/// wajah yang cukup besar. [onChanged] menerima embedding wajahnya (512
+/// angka), atau null. Fotonya hanya ditampilkan di layar, tidak disimpan.
 class FacePhotoField extends ConsumerStatefulWidget {
   const FacePhotoField({super.key, required this.onChanged});
-  final ValueChanged<Uint8List?> onChanged;
+  final ValueChanged<List<double>?> onChanged;
 
   @override
   ConsumerState<FacePhotoField> createState() => _FacePhotoFieldState();
@@ -46,15 +47,18 @@ class _FacePhotoFieldState extends ConsumerState<FacePhotoField> {
     widget.onChanged(null);
     try {
       final jpeg = normalizePhoto(await file.readAsBytes());
-      await ref.read(faceEngineProvider).analyze(jpeg, single: true);
+      final face = await ref
+          .read(faceEngineProvider)
+          .analyze(jpeg, single: true);
       setState(() {
         _photo = jpeg;
         _notice = (
-          'Wajah terdeteksi. Foto ini dipakai saat absen.',
+          'Wajah terdeteksi. Fotonya tidak disimpan; hanya pola wajahnya '
+              '(angka) yang dipakai untuk mencocokkan selfie saat absen.',
           MsgKind.ok,
         );
       });
-      widget.onChanged(jpeg);
+      widget.onChanged(face.embedding);
     } on FaceException catch (e) {
       setState(() {
         _photo = null;

@@ -1,4 +1,4 @@
-import 'dart:typed_data';
+import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,10 +10,22 @@ import 'package:raiku_absen/features/auth/data/auth_repository.dart';
 import 'package:raiku_absen/features/auth/data/mock_auth_repository.dart';
 import 'package:raiku_absen/features/auth/domain/app_user.dart';
 import 'package:raiku_absen/features/company/data/member_repository.dart';
+import 'package:raiku_absen/features/attendance/data/attendance_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _pw = 'rahasia123';
-final _face = Uint8List.fromList([0xff, 0xd8, 0xff, 0xd9]);
+final _face = _vec(1);
+
+/// Embedding acak (bukan wajah sungguhan) untuk menguji aturan pencocokan.
+List<double> _vec(int seed) {
+  final r = Random(seed);
+  return List.generate(512, (_) => r.nextDouble() * 2 - 1);
+}
+
+/// Campuran [a] dan [b]: makin besar [w], makin mirip [b].
+List<double> _blend(List<double> a, List<double> b, double w) => [
+  for (var i = 0; i < a.length; i++) a[i] * (1 - w) + b[i] * w,
+];
 
 void main() {
   setUp(() {
@@ -65,14 +77,14 @@ void main() {
           name: 'Ani',
           email: 'ani@maju.test',
           password: _pw,
-          facePhoto: _face,
+          faceEmbedding: _face,
         );
         final b = await members.addMember(
           companyId: admin.company.id,
           name: 'Budi',
           email: 'budi@maju.test',
           password: _pw,
-          facePhoto: _face,
+          faceEmbedding: _face,
         );
         expect([a.employeeCode, b.employeeCode], ['E001', 'E002']);
 
@@ -85,22 +97,27 @@ void main() {
       },
     );
 
-    test('face photo is stored and readable by the employee', () async {
+    test('face is stored as an embedding readable by the employee', () async {
       final admin = await newCompany('PT Maju', 'admin@maju.test');
       final ani = await members.addMember(
         companyId: admin.company.id,
         name: 'Ani',
         email: 'ani@maju.test',
         password: _pw,
-        facePhoto: _face,
+        faceEmbedding: _face,
       );
       expect(ani.hasFace, isTrue);
       await auth.signIn(email: 'ani@maju.test', password: _pw);
-      expect(await MockAttendanceRepository().myFacePhoto(), _face);
+      expect(
+        (await MockAttendanceRepository().myFaceReference())!.anchor,
+        _face,
+      );
 
-      final replaced = Uint8List.fromList([0xff, 0xd8, 1, 0xff, 0xd9]);
-      await members.setFace(ani, replaced);
-      expect(await MockAttendanceRepository().myFacePhoto(), replaced);
+      await members.setFace(ani, _vec(2));
+      expect(
+        (await MockAttendanceRepository().myFaceReference())!.anchor,
+        _vec(2),
+      );
     });
 
     test('a deactivated user cannot sign in', () async {
@@ -110,7 +127,7 @@ void main() {
         name: 'Ani',
         email: 'ani@maju.test',
         password: _pw,
-        facePhoto: _face,
+        faceEmbedding: _face,
       );
       await members.setActive(admin.company.id, 'ani@maju.test', false);
       expect(
@@ -127,14 +144,14 @@ void main() {
         name: 'Ani',
         email: 'ani@maju.test',
         password: _pw,
-        facePhoto: _face,
+        faceEmbedding: _face,
       );
       final j = await members.addMember(
         companyId: jaya.company.id,
         name: 'Joko',
         email: 'joko@jaya.test',
         password: _pw,
-        facePhoto: _face,
+        faceEmbedding: _face,
       );
 
       expect(j.employeeCode, 'E001', reason: 'codes are numbered per company');
@@ -186,7 +203,7 @@ void main() {
         name: 'Ani',
         email: 'ani@maju.test',
         password: _pw,
-        facePhoto: _face,
+        faceEmbedding: _face,
       );
     });
 
@@ -202,9 +219,11 @@ void main() {
 
     Future<DayStatus> statusAfter(List<ClockEvent> events) async {
       final repo = MockAttendanceRepository();
-      for (final e in events) {
-        await repo.submit(e);
-      }
+      final db = await LocalDb.open();
+      await db.save(
+        'events',
+        db.table('events')..addAll(events.map((e) => e.toRow())),
+      );
       final rows = await repo.dailyReport(companyId, day);
       return rows.single.status;
     }
@@ -241,6 +260,64 @@ void main() {
         await statusAfter([ev('other-company', ClockType.clockIn, 8, 0)]),
         DayStatus.absent,
       );
+    });
+  });
+
+  group('face check at clock-in (mock, same rules as the database)', () {
+    late MockAttendanceRepository repo;
+    late String companyId;
+    var minute = 0;
+
+    setUp(() async {
+      final admin = await newCompany('PT Maju', 'admin@maju.test');
+      companyId = admin.company.id;
+      await members.addMember(
+        companyId: companyId,
+        name: 'Ani',
+        email: 'ani@maju.test',
+        password: _pw,
+        faceEmbedding: _face,
+      );
+      await auth.signIn(email: 'ani@maju.test', password: _pw);
+      repo = MockAttendanceRepository();
+    });
+
+    Future<ClockEvent> clock(List<double>? face) => repo.submit(
+      ClockEvent(
+        companyId: companyId,
+        employeeCode: 'E001',
+        type: ClockType.clockIn,
+        timestamp: DateTime.now().add(Duration(minutes: minute++)),
+        latitude: 0,
+        longitude: 0,
+        distanceMeters: 5,
+      ),
+      faceEmbedding: face,
+    );
+
+    test('accepts a new selfie of the same person', () async {
+      await clock(_blend(_face, _vec(10), 0.4));
+    });
+
+    test('rejects someone else and a missing face check', () async {
+      expect(clock(_vec(99)), throwsA(isA<AttendanceException>()));
+      expect(clock(null), throwsA(isA<AttendanceException>()));
+    });
+
+    test('rejects reusing the previous selfie, even slightly edited', () async {
+      final selfie = _blend(_face, _vec(10), 0.4);
+      await clock(selfie);
+      await expectLater(
+        clock(_blend(selfie, _vec(11), 0.05)),
+        throwsA(
+          isA<AttendanceException>().having(
+            (e) => e.message,
+            'message',
+            contains('sama dengan absen sebelumnya'),
+          ),
+        ),
+      );
+      await clock(_blend(_face, _vec(12), 0.4)); // selfie baru: diterima
     });
   });
 }

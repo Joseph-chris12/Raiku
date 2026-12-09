@@ -1,4 +1,4 @@
-# Raiku Absen (Flutter)
+# Raiku (Flutter)
 
 Aplikasi absensi kantor untuk HP, multi-perusahaan. Setiap perusahaan punya admin
 dan karyawannya sendiri; data tidak tercampur antar perusahaan.
@@ -11,8 +11,9 @@ dan karyawannya sendiri; data tidak tercampur antar perusahaan.
 3. **Admin** → tab *Kehadiran* (rekap per tanggal: Hadir / Telat / Alpa / Belum
    lengkap) dan tab *Karyawan* (tambah karyawan, aktif/nonaktifkan akun).
    Saat menambah karyawan, **foto wajah wajib diambil/diunggah dulu** (harus
-   satu wajah yang jelas); foto ini dicocokkan dengan selfie saat absen supaya
-   tidak bisa titip absen. Admin bisa mengganti foto wajah dari daftar karyawan.
+   satu wajah yang jelas). Fotonya tidak disimpan: aplikasi hanya menyimpan
+   pola wajahnya untuk mencocokkan selfie saat absen, supaya tidak bisa titip
+   absen. Admin bisa mendaftarkan ulang wajah dari daftar karyawan.
    Karyawan diberi kode otomatis per perusahaan (E001, E002, …).
    Ikon ⚙ → **Lokasi kantor**: atur titik kantor dan radius absen perusahaan
    (pakai lokasi HP sekarang, tempel link Google Maps, atau ketik koordinat).
@@ -20,8 +21,8 @@ dan karyawannya sendiri; data tidak tercampur antar perusahaan.
 4. **Masuk** → admin maupun karyawan login dengan email; aplikasi mengarahkan ke
    `/admin` atau `/user` sesuai peran.
 5. **Karyawan** → absen masuk/pulang (cek GPS di area kantor → selfie →
-   cocokkan wajah dengan foto terdaftar → kirim), riwayat hari ini. Kalau
-   wajah tidak cocok, absen ditolak.
+   cocokkan wajah → kirim), riwayat hari ini. Absen ditolak kalau wajah tidak
+   cocok, atau kalau selfie-nya sama dengan absen sebelumnya.
 
 ## Verifikasi wajah (anti titip absen)
 
@@ -32,21 +33,46 @@ dari CDN jsDelivr, lihat `web/index.html`):
 1. `det_500m.onnx` (SCRFD, 2,5 MB): cari wajah dan 5 titik (mata, hidung, mulut).
 2. Wajah diluruskan ke 112×112, lalu `w600k_mbf.onnx` (MobileFaceNet ArcFace,
    13,6 MB) menghasilkan vektor 512 angka.
-3. Kemiripan kosinus selfie vs foto terdaftar ≥ `FACE_MATCH_THRESHOLD`
-   (default 0,40) = cocok. Pada uji coba: orang yang sama 0,95, orang berbeda 0,22.
+3. Kemiripan kosinus dibandingkan dengan pola wajah terdaftar. Pada uji coba:
+   orang yang sama 0,95, orang berbeda 0,22.
+
+**Data yang disimpan (data biometrik, disimpan seminimal mungkin):**
+
+| Data | Disimpan | Berapa lama |
+|---|---|---|
+| Foto wajah pendaftaran | **Tidak**; hanya pola wajah (512 angka) di `profiles.face_embedding` | Sampai admin mendaftarkan ulang / akun dihapus |
+| Foto selfie absen | Bucket privat `selfies` | **30 hari**, lalu dihapus otomatis |
+| Pola wajah selfie absen | `attendance_events.face_embedding` | **30 hari**, lalu dikosongkan otomatis |
+| Skor kemiripan | `attendance_events.face_score` | Tetap (hanya angka) |
+
+Penghapusan dijalankan setiap malam pukul 02.00 WIB oleh `pg_cron` → Edge
+Function `purge-face-data`.
+
+**Aturan saat absen** (`lib/services/face/face_policy.dart`, diperiksa ulang
+oleh database di `private.verify_attendance_face`, jadi skor dihitung server,
+bukan dikirim aplikasi):
+
+- **Cocok** bila kemiripan ≥ 0,40 dengan pola wajah pendaftaran *atau* dengan
+  absen 30 hari terakhir yang diterima dengan skor ≥ 0,50. Jadi wajah
+  **dipelajari ulang dari absen terbaru** dan tetap dikenali walau penampilan
+  berubah pelan-pelan. Absen sebelum wajah didaftarkan ulang tidak dipakai.
+- **Foto yang sama ditolak**: selfie dengan kemiripan ≥ 0,93 terhadap selfie
+  absen mana pun dalam 30 hari terakhir dianggap foto yang dipakai ulang
+  (foto yang sama setelah dikompres, diperkecil, dicerahkan, dibalik, atau
+  difoto ulang tetap 0,94–0,996). Selfie baru yang asli biasanya jauh di
+  bawah itu.
 
 Kode di `lib/services/face/` (`face_math.dart` diuji terhadap hasil InsightFace
-Python di `test/face_math_test.dart`). Foto wajah disimpan di bucket privat
-`faces` (`<company_id>/<user_id>.jpg`): karyawan hanya bisa membaca fotonya
-sendiri dan tidak bisa menggantinya; hanya admin yang bisa mengunggah/mengganti.
-Skor kemiripan tiap absen disimpan di `attendance_events.face_score`.
+Python di `test/face_math_test.dart`, aturannya di `test/face_policy_test.dart`).
 
 **Lisensi model:** model InsightFace hanya untuk penggunaan **non-komersial /
 riset**. Untuk dipakai komersial perlu lisensi dari InsightFace atau ganti
 dengan model berlisensi bebas.
 
 Batasan: belum ada *liveness* (foto/layar berisi wajah karyawan masih bisa
-lolos), dan pencocokan dilakukan di perangkat, jadi skor dilaporkan klien.
+lolos, kecuali foto yang sama persis dengan absen sebelumnya), dan pola wajah
+dihitung di HP, jadi aplikasi yang dimodifikasi masih bisa mengirim pola
+palsu.
 
 ## Tampilan
 
@@ -65,8 +91,8 @@ ada di `supabase/migrations/`, Edge Function di `supabase/functions/`.
 | Tabel | Kolom penting |
 |---|---|
 | `companies` | `id`, `name`, `office_name`, `office_lat`, `office_lng`, `office_radius_m` |
-| `profiles` | `user_id` (= akun Supabase Auth), `company_id`, `email`, `role` (admin/user), `employee_code`, `department`, `active`, `face_path` |
-| `attendance_events` | `company_id`, `user_id`, `employee_code`, `type`, `ts`, lokasi, jarak, `photo_path`, `face_score` |
+| `profiles` | `user_id` (= akun Supabase Auth), `company_id`, `email`, `role` (admin/user), `employee_code`, `department`, `active`, `face_embedding`, `face_updated_at` |
+| `attendance_events` | `company_id`, `user_id`, `employee_code`, `type`, `ts`, lokasi, jarak, `photo_path`, `face_embedding`, `face_score` |
 
 - **Login** pakai Supabase Auth (email + kata sandi).
 - **RLS** di semua tabel: anggota hanya melihat perusahaannya sendiri; karyawan
@@ -75,12 +101,12 @@ ada di `supabase/migrations/`, Edge Function di `supabase/functions/`.
 - **Waktu absen, kode karyawan, dan perusahaan diisi database** (trigger), jadi
   tidak bisa dipalsukan dari HP. Akun nonaktif ditolak saat absen.
 - **Selfie** di bucket Storage privat `selfies`, path
-  `<company_id>/<user_id>/<waktu>.jpg`.
+  `<company_id>/<user_id>/<waktu>.jpg`, dihapus otomatis setelah 30 hari.
 - **Edge Function** (butuh kunci server, jadi tidak di aplikasi):
   - `register-company`: buat perusahaan + akun admin (tanpa email konfirmasi).
   - `create-member`: admin menambah karyawan; perusahaan diambil dari profil
-    admin, kode karyawan (E001, …) dibuat otomatis. Foto wajah (JPEG) wajib
-    dan disimpan ke bucket `faces`; kalau gagal, akun dibatalkan.
+    admin, kode karyawan (E001, …) dibuat otomatis. Pola wajah wajib.
+  - `purge-face-data`: hapus selfie dan pola wajah absen yang lewat 30 hari.
 
 Kunci yang ada di aplikasi (`lib/core/config/app_config.dart`) adalah kunci
 *publishable*: memang untuk klien dan aman disebar; keamanan data dijaga RLS.
@@ -135,7 +161,6 @@ Kamera dan GPS di browser hanya jalan lewat HTTPS (Vercel sudah HTTPS).
 | `SUPABASE_URL` | proyek `raiku-absen` | Alamat proyek Supabase |
 | `SUPABASE_KEY` | kunci publishable `raiku-absen` | Kunci klien Supabase |
 | `REJECT_FAKE_GPS` | `true` di build release | Tolak lokasi palsu / simulasi |
-| `FACE_MATCH_THRESHOLD` | `0.40` | Batas kemiripan wajah (0..1) agar absen diterima |
 
 Titik kantor dan radius diatur per perusahaan oleh admin di aplikasi (tidak
 lagi di `app_config.dart`). Link Google Maps dibaca tanpa API key: koordinat
@@ -168,4 +193,4 @@ Supabase dan mock, jadi halaman tidak tahu data disimpan di mana.
 - Admin melihat foto selfie karyawan di rekap.
 - Lupa kata sandi / ganti kata sandi.
 - Liveness / anti-spoofing untuk selfie (foto dari foto masih bisa lolos).
-- Pencocokan wajah di server (sekarang di HP; skor dikirim aplikasi).
+- Menghitung pola wajah di server (sekarang di HP; server hanya memutuskan).

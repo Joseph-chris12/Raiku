@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -26,7 +24,7 @@ class _AddMemberPageState extends ConsumerState<AddMemberPage> {
   final _email = TextEditingController();
   final _department = TextEditingController();
   final _password = TextEditingController();
-  Uint8List? _face;
+  List<double>? _face;
   bool _busy = false;
   String? _error;
 
@@ -60,7 +58,7 @@ class _AddMemberPageState extends ConsumerState<AddMemberPage> {
             name: _name.text,
             email: _email.text,
             password: _password.text,
-            facePhoto: _face!,
+            faceEmbedding: _face!,
             department: _department.text,
           );
       if (!mounted) return;
@@ -100,9 +98,9 @@ class _AddMemberPageState extends ConsumerState<AddMemberPage> {
                 RaikuCard(
                   title: '1 · Foto wajah',
                   child: FacePhotoField(
-                    onChanged: (jpeg) => setState(() {
-                      _face = jpeg;
-                      if (jpeg != null) _error = null;
+                    onChanged: (face) => setState(() {
+                      _face = face;
+                      if (face != null) _error = null;
                     }),
                   ),
                 ),

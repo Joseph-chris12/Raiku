@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import '../../../services/face/face_policy.dart';
 import '../domain/attendance_record.dart';
 
 class AttendanceException implements Exception {
@@ -13,17 +14,18 @@ class AttendanceException implements Exception {
 /// [MockAttendanceRepository] menyimpan di HP; [SupabaseAttendanceRepository]
 /// menyimpan di Supabase.
 abstract interface class AttendanceRepository {
-  /// Kirim absen (lokasi + foto selfie bila ada). [faceScore]: kemiripan
-  /// selfie dengan foto wajah terdaftar (0..1), null bila tidak dicek.
+  /// Kirim absen (lokasi + foto selfie bila ada). [faceEmbedding]: pola
+  /// wajah dari selfie. Server memeriksa ulang: ditolak bila wajah tidak
+  /// cocok atau sama dengan absen sebelumnya (lihat [FacePolicy]).
   Future<ClockEvent> submit(
     ClockEvent event, {
     Uint8List? photo,
-    double? faceScore,
+    List<double>? faceEmbedding,
   });
 
-  /// Foto wajah terdaftar milik pengguna yang sedang login, atau null bila
-  /// admin belum mendaftarkannya.
-  Future<Uint8List?> myFacePhoto();
+  /// Data pembanding wajah milik pengguna yang sedang login (pendaftaran +
+  /// absen terbaru), atau null bila admin belum mendaftarkan wajahnya.
+  Future<FaceReference?> myFaceReference();
 
   /// Riwayat absen satu karyawan pada [day].
   Future<List<ClockEvent>> eventsFor(

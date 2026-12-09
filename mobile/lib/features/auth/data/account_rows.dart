@@ -36,6 +36,6 @@ AppUser accountFromRow(
     employeeCode: row['employee_code'] as String?,
     department: (row['department'] as String?) ?? '',
     active: row['active'] == true,
-    hasFace: row['face'] != null,
+    hasFace: row['face'] is List,
   );
 }

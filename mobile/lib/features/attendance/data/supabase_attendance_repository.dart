@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
 import '../../../data/supabase/supabase_rows.dart';
+import '../../../services/face/face_policy.dart';
 import '../../auth/domain/app_user.dart';
 import '../domain/attendance_record.dart';
 import 'attendance_repository.dart';
@@ -13,6 +14,11 @@ import 'attendance_repository.dart';
 class SupabaseAttendanceRepository implements AttendanceRepository {
   SupabaseAttendanceRepository(this._db);
   final sb.SupabaseClient _db;
+
+  /// Kolom absen tanpa embedding wajah (besar dan tidak perlu di rekap).
+  static const _columns =
+      'company_id, employee_code, type, ts, latitude, longitude, distance_m, '
+      'photo_path';
 
   static ClockEvent _fromRow(Map<String, dynamic> r) => ClockEvent(
     companyId: r['company_id'] as String,
@@ -36,7 +42,7 @@ class SupabaseAttendanceRepository implements AttendanceRepository {
   Future<ClockEvent> submit(
     ClockEvent event, {
     Uint8List? photo,
-    double? faceScore,
+    List<double>? faceEmbedding,
   }) async {
     final uid = _db.auth.currentUser?.id;
     if (uid == null) {
@@ -65,9 +71,9 @@ class SupabaseAttendanceRepository implements AttendanceRepository {
             'longitude': event.longitude,
             'distance_m': event.distanceMeters,
             'photo_path': photoPath,
-            'face_score': faceScore,
+            'face_embedding': faceEmbedding,
           })
-          .select()
+          .select(_columns)
           .single();
       return _fromRow(row);
     } on sb.StorageException catch (e) {
@@ -81,20 +87,43 @@ class SupabaseAttendanceRepository implements AttendanceRepository {
   }
 
   @override
-  Future<Uint8List?> myFacePhoto() async {
+  Future<FaceReference?> myFaceReference() async {
     final uid = _db.auth.currentUser?.id;
     if (uid == null) return null;
     try {
-      final row = await _db
+      final profile = await _db
           .from('profiles')
-          .select('face_path')
+          .select('face_embedding, face_updated_at')
           .eq('user_id', uid)
           .maybeSingle();
-      final path = row?['face_path'] as String?;
-      if (path == null) return null;
-      return await _db.storage.from('faces').download(path);
-    } on sb.StorageException catch (e) {
-      throw AttendanceException('Gagal mengambil foto wajah: ${e.message}');
+      final anchor = embeddingFromJson(profile?['face_embedding']);
+      if (anchor == null) return null;
+      final since = DateTime.now().toUtc().subtract(FacePolicy.window);
+      final rows = await _db
+          .from('attendance_events')
+          .select('face_embedding, face_score, ts')
+          .eq('user_id', uid)
+          .not('face_embedding', 'is', null)
+          .gte('ts', since.toIso8601String())
+          .order('ts', ascending: false)
+          .limit(100);
+      return FaceReference(
+        anchor: anchor,
+        since:
+            DateTime.tryParse(profile!['face_updated_at'] as String? ?? '') ??
+            DateTime.fromMillisecondsSinceEpoch(0),
+        recent: [
+          for (final r in rows)
+            if (embeddingFromJson(r['face_embedding']) case final e?)
+              FaceSample(
+                e,
+                DateTime.parse(r['ts'] as String),
+                score: (r['face_score'] as num?)?.toDouble(),
+              ),
+        ],
+      );
+    } on sb.PostgrestException catch (e) {
+      throw AttendanceException('Gagal mengambil data wajah: ${e.message}');
     } catch (e) {
       if (isNetworkError(e)) throw const AttendanceException(networkMessage);
       rethrow;
@@ -109,7 +138,7 @@ class SupabaseAttendanceRepository implements AttendanceRepository {
     final (from, to) = _dayRange(day);
     var q = _db
         .from('attendance_events')
-        .select()
+        .select(_columns)
         .eq('company_id', companyId)
         .gte('ts', from)
         .lt('ts', to);

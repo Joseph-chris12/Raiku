@@ -1,7 +1,7 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 import '../../../data/local_db.dart';
+import '../../../services/face/face_policy.dart';
 import '../../auth/data/account_rows.dart';
 import '../../auth/data/mock_auth_repository.dart';
 import '../../auth/domain/app_user.dart';
@@ -10,23 +10,68 @@ import 'attendance_repository.dart';
 
 /// Absensi di [LocalDb] (tabel `events`), terpisah per perusahaan.
 class MockAttendanceRepository implements AttendanceRepository {
+  /// Sama dengan pemeriksaan database: wajah wajib terdaftar dan cocok,
+  /// dan selfie tidak boleh sama dengan absen sebelumnya.
   @override
   Future<ClockEvent> submit(
     ClockEvent event, {
     Uint8List? photo,
-    double? faceScore,
+    List<double>? faceEmbedding,
   }) async {
     final db = await LocalDb.open();
-    await db.save('events', db.table('events')..add(event.toRow()));
+    final reference = _reference(db);
+    if (reference == null) {
+      throw const AttendanceException(
+        'Foto wajah kamu belum didaftarkan. Minta admin menambahkan foto '
+        'wajah kamu di menu Karyawan.',
+      );
+    }
+    if (faceEmbedding == null) {
+      throw const AttendanceException('Absen harus disertai pencocokan wajah.');
+    }
+    final verdict = evaluateFace(faceEmbedding, reference);
+    if (verdict is! FaceAccepted) throw AttendanceException(verdict.message);
+    final row = event.toRow()
+      ..['face_embedding'] = faceEmbedding
+      ..['face_score'] = verdict.similarity;
+    final events = db.table('events');
+    // Embedding wajah hanya disimpan selama FacePolicy.window.
+    final cutoff = DateTime.now().subtract(FacePolicy.window);
+    for (final r in events) {
+      if (DateTime.parse(r['timestamp'] as String).isBefore(cutoff)) {
+        r.remove('face_embedding');
+      }
+    }
+    await db.save('events', events..add(row));
     return event;
   }
 
   @override
-  Future<Uint8List?> myFacePhoto() async {
-    final db = await LocalDb.open();
+  Future<FaceReference?> myFaceReference() async =>
+      _reference(await LocalDb.open());
+
+  FaceReference? _reference(LocalDb db) {
     final email = db.getValue(MockAuthRepository.sessionKey);
-    final face = email == null ? null : findAccount(db, email)?['face'];
-    return face == null ? null : base64Decode(face as String);
+    final account = email == null ? null : findAccount(db, email);
+    final anchor = embeddingFromJson(account?['face']);
+    if (account == null || anchor == null) return null;
+    return FaceReference(
+      anchor: anchor,
+      since:
+          DateTime.tryParse(account['face_updated_at'] as String? ?? '') ??
+          DateTime.fromMillisecondsSinceEpoch(0),
+      recent: [
+        for (final r in db.table('events'))
+          if (r['company_id'] == account['company_id'] &&
+              r['employee_code'] == account['employee_code'])
+            if (embeddingFromJson(r['face_embedding']) case final e?)
+              FaceSample(
+                e,
+                DateTime.parse(r['timestamp'] as String),
+                score: (r['face_score'] as num?)?.toDouble(),
+              ),
+      ],
+    );
   }
 
   @override

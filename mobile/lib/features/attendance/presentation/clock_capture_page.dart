@@ -9,6 +9,7 @@ import '../../../core/config/app_config.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/raiku_widgets.dart';
 import '../../../services/face/face_engine.dart';
+import '../../../services/face/face_policy.dart';
 import '../../../services/location_service.dart';
 import '../../auth/application/auth_controller.dart';
 import '../application/attendance_providers.dart';
@@ -16,7 +17,9 @@ import '../data/attendance_repository.dart';
 import '../domain/attendance_record.dart';
 
 /// Alur absen: 1) cek lokasi di dalam geofence kantor, 2) selfie dicocokkan
-/// dengan foto wajah terdaftar (supaya tidak bisa titip absen), 3) kirim.
+/// dengan wajah terdaftar dan absen terbaru (supaya tidak bisa titip absen),
+/// dan tidak boleh sama dengan selfie absen sebelumnya, 3) kirim. Server
+/// memeriksa ulang langkah 2.
 class ClockCapturePage extends ConsumerStatefulWidget {
   const ClockCapturePage({super.key, required this.type});
   final ClockType type;
@@ -36,8 +39,8 @@ class _ClockCapturePageState extends ConsumerState<ClockCapturePage> {
   CameraController? _camera;
   bool _noCamera = false;
 
-  /// Foto wajah terdaftar, diambil sekali per halaman.
-  Uint8List? _reference;
+  /// Data pembanding wajah, diambil sekali per halaman.
+  FaceReference? _reference;
 
   @override
   void initState() {
@@ -167,11 +170,12 @@ class _ClockCapturePageState extends ConsumerState<ClockCapturePage> {
     if (photo == null) return;
 
     setState(() => _step = _Step.verifying);
-    final FaceMatch match;
+    final FaceAnalysis selfie;
+    final FaceVerdict verdict;
     try {
       final reference = _reference ??= await ref
           .read(attendanceRepositoryProvider)
-          .myFacePhoto();
+          .myFaceReference();
       if (reference == null) {
         _fail(
           'Foto wajah kamu belum didaftarkan. Minta admin menambahkan foto '
@@ -179,7 +183,8 @@ class _ClockCapturePageState extends ConsumerState<ClockCapturePage> {
         );
         return;
       }
-      match = await ref.read(faceEngineProvider).verify(photo, reference);
+      selfie = await ref.read(faceEngineProvider).analyze(photo);
+      verdict = evaluateFace(selfie.embedding, reference);
     } on FaceException catch (e) {
       _fail(e.message);
       return;
@@ -190,11 +195,8 @@ class _ClockCapturePageState extends ConsumerState<ClockCapturePage> {
       _fail('Gagal mencocokkan wajah: $e');
       return;
     }
-    if (!match.matches) {
-      _fail(
-        'Wajah tidak cocok dengan foto terdaftar (kemiripan ${match.percent}%). '
-        'Absen harus dilakukan oleh karyawan yang bersangkutan.',
-      );
+    if (verdict is! FaceAccepted) {
+      _fail(verdict.message);
       return;
     }
 
@@ -213,14 +215,14 @@ class _ClockCapturePageState extends ConsumerState<ClockCapturePage> {
               distanceMeters: geo.distanceMeters,
             ),
             photo: photo,
-            faceScore: match.similarity,
+            faceEmbedding: selfie.embedding,
           );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             '${widget.type == ClockType.clockIn ? 'Absen masuk' : 'Absen pulang'} '
-            'tercatat · wajah cocok ${match.percent}%.',
+            'tercatat · wajah cocok ${verdict.percent}%.',
           ),
         ),
       );

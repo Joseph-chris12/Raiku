@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -198,7 +196,7 @@ class _FacePhotoPage extends ConsumerStatefulWidget {
 }
 
 class _FacePhotoPageState extends ConsumerState<_FacePhotoPage> {
-  Uint8List? _face;
+  List<double>? _face;
   bool _saving = false;
   String? _error;
 
@@ -211,7 +209,7 @@ class _FacePhotoPageState extends ConsumerState<_FacePhotoPage> {
       await ref.read(memberRepositoryProvider).setFace(widget.member, _face!);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Foto wajah ${widget.member.name} disimpan.')),
+        SnackBar(content: Text('Wajah ${widget.member.name} didaftarkan.')),
       );
       Navigator.of(context).pop(true);
     } on AuthException catch (e) {
@@ -240,7 +238,7 @@ class _FacePhotoPageState extends ConsumerState<_FacePhotoPage> {
               ),
               RaikuCard(
                 child: FacePhotoField(
-                  onChanged: (jpeg) => setState(() => _face = jpeg),
+                  onChanged: (face) => setState(() => _face = face),
                 ),
               ),
               if (_error != null) ...[
@@ -254,7 +252,7 @@ class _FacePhotoPageState extends ConsumerState<_FacePhotoPage> {
                         dimension: 20,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Text('Simpan foto wajah'),
+                    : const Text('Daftarkan wajah'),
               ),
             ],
           ),
