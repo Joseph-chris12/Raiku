@@ -5,13 +5,15 @@ import '../../../services/face/face_policy.dart';
 import '../../auth/data/account_rows.dart';
 import '../../auth/data/mock_auth_repository.dart';
 import '../../auth/domain/app_user.dart';
+import '../../company/domain/work_schedule.dart';
 import '../domain/attendance_record.dart';
 import 'attendance_repository.dart';
 
 /// Absensi di [LocalDb] (tabel `events`), terpisah per perusahaan.
 class MockAttendanceRepository implements AttendanceRepository {
-  /// Sama dengan pemeriksaan database: wajah wajib terdaftar dan cocok,
-  /// dan selfie tidak boleh sama dengan absen sebelumnya.
+  /// Sama dengan pemeriksaan database: jam absen sesuai jadwal perusahaan,
+  /// wajah wajib terdaftar dan cocok, dan selfie tidak boleh sama dengan
+  /// absen sebelumnya.
   @override
   Future<ClockEvent> submit(
     ClockEvent event, {
@@ -19,6 +21,12 @@ class MockAttendanceRepository implements AttendanceRepository {
     List<double>? faceEmbedding,
   }) async {
     final db = await LocalDb.open();
+    // Mode mock tidak punya server: jam absen dicek dengan waktu event.
+    final blocked = companyById(
+      db,
+      event.companyId,
+    ).schedule.blockReason(event.type, event.timestamp);
+    if (blocked != null) throw AttendanceException(blocked);
     final reference = _reference(db);
     if (reference == null) {
       throw const AttendanceException(
@@ -91,8 +99,9 @@ class MockAttendanceRepository implements AttendanceRepository {
   @override
   Future<List<AttendanceRow>> dailyReport(
     String companyId,
-    DateTime day,
-  ) async {
+    DateTime day, {
+    WorkSchedule schedule = const WorkSchedule(),
+  }) async {
     final db = await LocalDb.open();
     final events = _eventsOn(db, companyId, day);
     final staff = db
@@ -110,6 +119,7 @@ class MockAttendanceRepository implements AttendanceRepository {
           name: r['name'] as String,
           department: (r['department'] as String?) ?? '',
           day: day,
+          schedule: schedule,
           events: events
               .where((e) => e.employeeCode == r['employee_code'])
               .toList(),

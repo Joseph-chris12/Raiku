@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import '../../../services/face/face_policy.dart';
+import '../../company/domain/work_schedule.dart';
 import '../domain/attendance_record.dart';
 
 class AttendanceException implements Exception {
@@ -35,5 +36,10 @@ abstract interface class AttendanceRepository {
   );
 
   /// Rekap semua karyawan aktif perusahaan pada [day] (khusus admin).
-  Future<List<AttendanceRow>> dailyReport(String companyId, DateTime day);
+  /// Telat atau tidak mengikuti [schedule] perusahaan.
+  Future<List<AttendanceRow>> dailyReport(
+    String companyId,
+    DateTime day, {
+    WorkSchedule schedule = const WorkSchedule(),
+  });
 }

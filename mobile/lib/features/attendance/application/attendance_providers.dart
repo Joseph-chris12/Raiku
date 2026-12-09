@@ -29,9 +29,9 @@ final myTodayEventsProvider = FutureProvider.autoDispose<List<ClockEvent>>((
 /// Rekap harian perusahaan admin yang sedang login, per tanggal.
 final dailyReportProvider = FutureProvider.autoDispose
     .family<List<AttendanceRow>, DateTime>((ref, day) {
-      final companyId = ref.watch(authControllerProvider).user?.company.id;
-      if (companyId == null) return const [];
+      final company = ref.watch(authControllerProvider).user?.company;
+      if (company == null) return const [];
       return ref
           .watch(attendanceRepositoryProvider)
-          .dailyReport(companyId, day);
+          .dailyReport(company.id, day, schedule: company.schedule);
     });

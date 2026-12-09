@@ -3,11 +3,12 @@ import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:intl/intl.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/raiku_widgets.dart';
+import '../../../core/widgets/server_time_text.dart';
+import '../../../services/server_clock.dart';
 import '../../../services/face/face_engine.dart';
 import '../../../services/face/face_policy.dart';
 import '../../../services/location_service.dart';
@@ -64,8 +65,18 @@ class _ClockCapturePageState extends ConsumerState<ClockCapturePage> {
     try {
       // Ambil ulang data perusahaan: admin mungkin baru mengubah lokasi kantor.
       await ref.read(authControllerProvider.notifier).reload();
-      final office = ref.read(authControllerProvider).user?.company.office;
+      final company = ref.read(authControllerProvider).user!.company;
+      final office = company.office;
       if (!mounted) return;
+      final blocked = await _scheduleBlock();
+      if (!mounted) return;
+      if (blocked != null) {
+        setState(() {
+          _error = blocked;
+          _errorNeedsSettings = false;
+        });
+        return;
+      }
       if (office == null) {
         setState(() {
           _error =
@@ -132,6 +143,19 @@ class _ClockCapturePageState extends ConsumerState<ClockCapturePage> {
     }
   }
 
+  /// Pesan bila sekarang (jam server) belum boleh absen, atau null.
+  Future<String?> _scheduleBlock() async {
+    final clock = ref.read(serverClockProvider);
+    try {
+      await clock.sync();
+    } catch (_) {
+      // Tidak bisa cek jam server: biarkan server yang menolak saat kirim.
+      return null;
+    }
+    final company = ref.read(authControllerProvider).user!.company;
+    return company.schedule.blockReason(widget.type, clock.now());
+  }
+
   /// Selfie dari kamera depan, atau dari galeri bila perangkat tidak punya
   /// kamera (simulator, hanya build debug / mode mock).
   Future<Uint8List?> _selfie({required bool fromGallery}) async {
@@ -158,6 +182,11 @@ class _ClockCapturePageState extends ConsumerState<ClockCapturePage> {
         'Foto wajah kamu belum didaftarkan. Minta admin menambahkan foto '
         'wajah kamu di menu Karyawan.',
       );
+      return;
+    }
+    final blocked = await _scheduleBlock();
+    if (blocked != null) {
+      _fail(blocked);
       return;
     }
     final Uint8List? photo;
@@ -324,8 +353,12 @@ class _ClockCapturePageState extends ConsumerState<ClockCapturePage> {
                 style: Raiku.label(color: Raiku.muted, weight: FontWeight.w500),
               ),
               const Spacer(),
-              Text(
-                DateFormat.Hms().format(DateTime.now()),
+              ServerTimeText(
+                schedule: ref
+                    .watch(authControllerProvider)
+                    .user!
+                    .company
+                    .schedule,
                 style: Raiku.label(color: Raiku.muted, weight: FontWeight.w500),
               ),
             ],

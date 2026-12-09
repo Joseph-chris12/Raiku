@@ -9,12 +9,20 @@ import 'package:raiku_absen/features/auth/application/auth_controller.dart';
 import 'package:raiku_absen/features/auth/data/auth_repository.dart';
 import 'package:raiku_absen/features/auth/data/mock_auth_repository.dart';
 import 'package:raiku_absen/features/auth/domain/app_user.dart';
+import 'package:raiku_absen/features/company/data/company_repository.dart';
 import 'package:raiku_absen/features/company/data/member_repository.dart';
+import 'package:raiku_absen/features/company/domain/work_schedule.dart';
 import 'package:raiku_absen/features/attendance/data/attendance_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _pw = 'rahasia123';
 final _face = _vec(1);
+
+/// Hari ini pukul [hour] WIB, apa pun zona waktu mesin yang menjalankan test.
+DateTime _todayWib(int hour) {
+  final wib = DateTime.now().toUtc().add(const Duration(hours: 7));
+  return DateTime.utc(wib.year, wib.month, wib.day, hour - 7).toLocal();
+}
 
 /// Embedding acak (bukan wajah sungguhan) untuk menguji aturan pencocokan.
 List<double> _vec(int seed) {
@@ -287,7 +295,8 @@ void main() {
         companyId: companyId,
         employeeCode: 'E001',
         type: ClockType.clockIn,
-        timestamp: DateTime.now().add(Duration(minutes: minute++)),
+        // Pukul 08.00 WIB hari ini (setelah absen masuk dibuka 05.00).
+        timestamp: _todayWib(8).add(Duration(minutes: minute++)),
         latitude: 0,
         longitude: 0,
         distanceMeters: 5,
@@ -319,5 +328,62 @@ void main() {
       );
       await clock(_blend(_face, _vec(12), 0.4)); // selfie baru: diterima
     });
+  });
+
+  group('work schedule (mock, same rules as the database)', () {
+    test(
+      'admin sets the schedule; clock-in/out before it is rejected',
+      () async {
+        final admin = await newCompany('PT Maju', 'admin@maju.test');
+        await members.addMember(
+          companyId: admin.company.id,
+          name: 'Ani',
+          email: 'ani@maju.test',
+          password: _pw,
+          faceEmbedding: _face,
+        );
+        await MockCompanyRepository().setSchedule(
+          admin.company.id,
+          const WorkSchedule(
+            clockInFrom: 7 * 60,
+            lateAfter: 8 * 60,
+            clockOutFrom: 16 * 60 + 30,
+          ),
+        );
+        final ani = await auth.signIn(email: 'ani@maju.test', password: _pw);
+        expect(ani.company.schedule.clockOutFrom, 16 * 60 + 30);
+
+        final repo = MockAttendanceRepository();
+        Future<ClockEvent> clock(ClockType type, int hour, int seed) =>
+            repo.submit(
+              ClockEvent(
+                companyId: admin.company.id,
+                employeeCode: 'E001',
+                type: type,
+                timestamp: _todayWib(hour),
+                latitude: 0,
+                longitude: 0,
+                distanceMeters: 5,
+              ),
+              faceEmbedding: _blend(_face, _vec(seed), 0.4),
+            );
+
+        await expectLater(
+          clock(ClockType.clockIn, 6, 20),
+          throwsA(
+            isA<AttendanceException>().having(
+              (e) => e.message,
+              'message',
+              contains('Absen masuk baru bisa mulai pukul 07.00 WIB'),
+            ),
+          ),
+        );
+        await clock(ClockType.clockIn, 9, 21);
+        expect(
+          clock(ClockType.clockOut, 15, 22),
+          throwsA(isA<AttendanceException>()),
+        );
+      },
+    );
   });
 }

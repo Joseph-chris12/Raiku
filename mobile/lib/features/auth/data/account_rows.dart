@@ -1,5 +1,6 @@
 import '../../../data/local_db.dart';
 import '../../company/domain/office_location.dart';
+import '../../company/domain/work_schedule.dart';
 import '../domain/app_user.dart';
 
 /// Helper bersama untuk tabel `accounts` di [LocalDb].
@@ -20,6 +21,9 @@ Company companyById(LocalDb db, String id) {
     id: id,
     name: row['name'] as String,
     office: OfficeLocation.fromRow(row['office']),
+    schedule: WorkSchedule.fromRow(
+      (row['schedule'] as Map?)?.cast<String, dynamic>(),
+    ),
   );
 }
 

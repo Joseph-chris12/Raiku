@@ -13,6 +13,7 @@ import '../../features/auth/presentation/register_company_page.dart';
 import '../../features/auth/presentation/welcome_page.dart';
 import '../../features/company/presentation/add_member_page.dart';
 import '../../features/company/presentation/office_settings_page.dart';
+import '../../features/company/presentation/work_schedule_page.dart';
 
 const _publicRoutes = {'/welcome', '/login', '/register'};
 
@@ -78,6 +79,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: 'settings/office',
             builder: (_, _) => const OfficeSettingsPage(),
+          ),
+          GoRoute(
+            path: 'settings/schedule',
+            builder: (_, _) => const WorkSchedulePage(),
           ),
         ],
       ),

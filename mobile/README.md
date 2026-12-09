@@ -18,11 +18,34 @@ dan karyawannya sendiri; data tidak tercampur antar perusahaan.
    Ikon ⚙ → **Lokasi kantor**: atur titik kantor dan radius absen perusahaan
    (pakai lokasi HP sekarang, tempel link Google Maps, atau ketik koordinat).
    Selama belum diatur, karyawan belum bisa absen.
+   Ikon ⚙ → **Jam kerja**: atur zona waktu kantor (WIB/WITA/WIT), jam absen
+   masuk dibuka, batas telat, dan jam absen pulang paling cepat.
 4. **Masuk** → admin maupun karyawan login dengan email; aplikasi mengarahkan ke
    `/admin` atau `/user` sesuai peran.
 5. **Karyawan** → absen masuk/pulang (cek GPS di area kantor → selfie →
    cocokkan wajah → kirim), riwayat hari ini. Absen ditolak kalau wajah tidak
-   cocok, atau kalau selfie-nya sama dengan absen sebelumnya.
+   cocok, kalau selfie-nya sama dengan absen sebelumnya, atau kalau belum
+   jamnya (lihat *Jam kerja dan jam server*). Halaman utama menampilkan jam
+   server dan jadwal absen perusahaan.
+
+## Jam kerja dan jam server
+
+Jam HP bisa salah atau sengaja diubah, jadi semua aturan jam memakai **jam
+server** (Postgres `now()`):
+
+- Aplikasi memanggil RPC `server_time()`, menghitung selisihnya dengan jam HP
+  (dikoreksi setengah waktu perjalanan request), lalu menampilkan jam server
+  yang berjalan tiap detik dalam zona waktu kantor.
+- Admin mengatur per perusahaan (default di kurung):
+  - **Absen masuk dibuka** (05.00): sebelum jam ini absen masuk ditolak.
+  - **Batas jam masuk** (09.15): masuk setelah jam ini dihitung *Telat*.
+  - **Absen pulang paling cepat** (17.00): sebelum jam ini absen pulang ditolak.
+  - **Zona waktu kantor** (WIB). Jam di atas dibaca dalam zona ini.
+- Aplikasi menolak lebih dulu dengan pesan yang jelas, dan database memeriksa
+  ulang di trigger `check_attendance_time`, jadi aturan tidak bisa dilewati
+  dengan memodifikasi aplikasi.
+- Urutan harus *dibuka ≤ batas telat < pulang*. Shift malam (melewati tengah
+  malam) belum didukung.
 
 ## Verifikasi wajah (anti titip absen)
 
@@ -90,16 +113,19 @@ ada di `supabase/migrations/`, Edge Function di `supabase/functions/`.
 
 | Tabel | Kolom penting |
 |---|---|
-| `companies` | `id`, `name`, `office_name`, `office_lat`, `office_lng`, `office_radius_m` |
+| `companies` | `id`, `name`, `office_name`, `office_lat`, `office_lng`, `office_radius_m`, `clock_in_from`, `late_after`, `clock_out_from`, `timezone` |
 | `profiles` | `user_id` (= akun Supabase Auth), `company_id`, `email`, `role` (admin/user), `employee_code`, `department`, `active`, `face_embedding`, `face_updated_at` |
 | `attendance_events` | `company_id`, `user_id`, `employee_code`, `type`, `ts`, lokasi, jarak, `photo_path`, `face_embedding`, `face_score` |
 
 - **Login** pakai Supabase Auth (email + kata sandi).
 - **RLS** di semua tabel: anggota hanya melihat perusahaannya sendiri; karyawan
   hanya melihat profil dan absennya sendiri; hanya admin yang bisa mengubah
-  lokasi kantor dan mengaktifkan/menonaktifkan karyawan.
+  lokasi kantor, jam kerja, dan mengaktifkan/menonaktifkan karyawan.
 - **Waktu absen, kode karyawan, dan perusahaan diisi database** (trigger), jadi
-  tidak bisa dipalsukan dari HP. Akun nonaktif ditolak saat absen.
+  tidak bisa dipalsukan dari HP. Akun nonaktif ditolak saat absen, begitu juga
+  absen sebelum jamnya (`check_attendance_time`, memakai jam server).
+- **RPC `server_time()`**: jam database untuk ditampilkan aplikasi (hanya
+  untuk pengguna yang login).
 - **Selfie** di bucket Storage privat `selfies`, path
   `<company_id>/<user_id>/<waktu>.jpg`, dihapus otomatis setelah 30 hari.
 - **Edge Function** (butuh kunci server, jadi tidak di aplikasi):
@@ -194,3 +220,4 @@ Supabase dan mock, jadi halaman tidak tahu data disimpan di mana.
 - Lupa kata sandi / ganti kata sandi.
 - Liveness / anti-spoofing untuk selfie (foto dari foto masih bisa lolos).
 - Menghitung pola wajah di server (sekarang di HP; server hanya memutuskan).
+- Shift malam dan jadwal berbeda per hari / per karyawan; hari libur.

@@ -5,6 +5,7 @@ import '../../auth/data/account_rows.dart' show normalizeEmail;
 import '../../auth/data/auth_repository.dart';
 import '../../auth/domain/app_user.dart';
 import '../domain/office_location.dart';
+import '../domain/work_schedule.dart';
 import 'company_repository.dart';
 import 'member_repository.dart';
 
@@ -24,6 +25,29 @@ class SupabaseCompanyRepository implements CompanyRepository {
       throw const AuthException(
         'Hanya admin yang bisa mengubah lokasi kantor.',
       );
+    }
+  }
+
+  @override
+  Future<void> setSchedule(String companyId, WorkSchedule schedule) async {
+    try {
+      final updated = await _db
+          .from('companies')
+          .update(schedule.toRow())
+          .eq('id', companyId)
+          .select('id');
+      if (updated.isEmpty) {
+        throw const AuthException('Hanya admin yang bisa mengubah jam kerja.');
+      }
+    } on sb.PostgrestException catch (e) {
+      throw AuthException(
+        e.code == '23514'
+            ? 'Urutan jam tidak valid: masuk dibuka ≤ batas telat < pulang.'
+            : 'Gagal menyimpan jam kerja: ${e.message}',
+      );
+    } catch (e) {
+      if (isNetworkError(e)) throw const AuthException(networkMessage);
+      rethrow;
     }
   }
 }

@@ -1,3 +1,5 @@
+import '../../company/domain/work_schedule.dart';
+
 enum ClockType { clockIn, clockOut }
 
 /// Status harian, mengikuti aturan Raiku (present / late / absent / incomplete).
@@ -77,9 +79,6 @@ class AttendanceRow {
   final DateTime? clockIn;
   final DateTime? clockOut;
 
-  /// Batas telat, sama dengan default `late_after` di config Raiku.
-  static const lateHour = 9, lateMinute = 15;
-
   /// Ringkas absen satu karyawan pada [day]: masuk pertama, pulang terakhir.
   factory AttendanceRow.summarize({
     required String employeeCode,
@@ -87,6 +86,7 @@ class AttendanceRow {
     required String department,
     required DateTime day,
     required List<ClockEvent> events,
+    WorkSchedule schedule = const WorkSchedule(),
   }) {
     final ins = events.where((e) => e.type == ClockType.clockIn);
     final outs = events.where((e) => e.type == ClockType.clockOut);
@@ -99,14 +99,8 @@ class AttendanceRow {
     } else if (clockOut == null) {
       status = DayStatus.incomplete;
     } else {
-      final cutoff = DateTime(
-        day.year,
-        day.month,
-        day.day,
-        lateHour,
-        lateMinute,
-      );
-      status = clockIn.isAfter(cutoff) ? DayStatus.late : DayStatus.present;
+      // Batas telat diatur admin, dibandingkan dalam waktu kantor.
+      status = schedule.isLate(clockIn) ? DayStatus.late : DayStatus.present;
     }
     return AttendanceRow(
       employeeCode: employeeCode,

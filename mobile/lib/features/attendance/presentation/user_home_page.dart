@@ -5,6 +5,9 @@ import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/raiku_widgets.dart';
+import '../../../core/widgets/server_time_text.dart';
+import '../../../services/server_clock.dart';
+import '../../company/domain/work_schedule.dart';
 import '../../auth/application/auth_controller.dart';
 import '../application/attendance_providers.dart';
 import '../domain/attendance_record.dart';
@@ -22,7 +25,22 @@ class UserHomePage extends ConsumerWidget {
     final hasIn = list.any((e) => e.type == ClockType.clockIn);
     final hasOut = list.any((e) => e.type == ClockType.clockOut);
 
+    final schedule = user.company.schedule;
+    final serverClock = ref.watch(serverClockProvider);
+
     Future<void> clock(ClockType type) async {
+      // Cek jam lebih dulu (jam server); server tetap memeriksa ulang.
+      try {
+        await serverClock.sync();
+      } catch (_) {}
+      final blocked = schedule.blockReason(type, serverClock.now());
+      if (blocked != null) {
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(blocked)));
+        return;
+      }
+      if (!context.mounted) return;
       final done = await context.push<bool>('/user/clock', extra: type);
       if (done == true) ref.invalidate(myTodayEventsProvider);
     }
@@ -53,7 +71,7 @@ class UserHomePage extends ConsumerWidget {
               DateFormat(
                 'EEEE, d MMMM yyyy',
                 'id',
-              ).format(DateTime.now()).toUpperCase(),
+              ).format(schedule.officeTime(serverClock.now())).toUpperCase(),
               style: Raiku.label(color: Raiku.muted, weight: FontWeight.w500),
             ),
             const SizedBox(height: 6),
@@ -65,6 +83,23 @@ class UserHomePage extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Row(
+                    children: [
+                      Text(
+                        'JAM SERVER',
+                        style: Raiku.label(color: Raiku.muted),
+                      ),
+                      const Spacer(),
+                      ServerTimeText(
+                        schedule: schedule,
+                        style: Raiku.number.copyWith(
+                          fontSize: 16,
+                          color: Raiku.ink,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 24, color: Raiku.disabled),
                   Row(
                     children: [
                       Text(
@@ -87,13 +122,15 @@ class UserHomePage extends ConsumerWidget {
                     icon: const Icon(Icons.logout),
                     label: const Text('Absen pulang'),
                   ),
-                  if (!hasIn) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      'Absen pulang bisa setelah absen masuk.',
-                      style: t.bodyMedium,
-                    ),
-                  ],
+                  const SizedBox(height: 8),
+                  Text(
+                    'Masuk mulai ${WorkSchedule.format(schedule.clockInFrom)}, '
+                    'telat setelah ${WorkSchedule.format(schedule.lateAfter)}, '
+                    'pulang mulai ${WorkSchedule.format(schedule.clockOutFrom)} '
+                    '${schedule.zone.label}.'
+                    '${hasIn ? '' : ' Absen pulang bisa setelah absen masuk.'}',
+                    style: t.bodyMedium,
+                  ),
                 ],
               ),
             ),

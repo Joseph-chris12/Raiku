@@ -5,10 +5,12 @@ import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/raiku_widgets.dart';
+import '../../../core/widgets/server_time_text.dart';
 import '../../attendance/application/attendance_providers.dart';
 import '../../attendance/domain/attendance_record.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../company/application/member_providers.dart';
+import '../../company/domain/work_schedule.dart';
 import '../../company/presentation/members_tab.dart';
 
 /// Halaman admin perusahaan: rekap kehadiran dan daftar karyawan.
@@ -47,10 +49,26 @@ class AdminHomePage extends ConsumerWidget {
                 ],
               ),
               actions: [
-                IconButton(
-                  tooltip: 'Lokasi kantor',
+                PopupMenuButton<String>(
+                  tooltip: 'Pengaturan',
                   icon: const Icon(Icons.settings_outlined),
-                  onPressed: () => context.push('/admin/settings/office'),
+                  onSelected: (path) => context.push(path),
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: '/admin/settings/office',
+                      child: ListTile(
+                        leading: Icon(Icons.place_outlined),
+                        title: Text('Lokasi kantor'),
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: '/admin/settings/schedule',
+                      child: ListTile(
+                        leading: Icon(Icons.schedule),
+                        title: Text('Jam kerja'),
+                      ),
+                    ),
+                  ],
                 ),
                 IconButton(
                   tooltip: 'Keluar',
@@ -121,6 +139,7 @@ class _AttendanceTabState extends ConsumerState<_AttendanceTab> {
             sub: 'Siapa yang sudah absen, dan siapa yang belum.',
           ),
           const _OfficeStatus(),
+          const _ScheduleStatus(),
           RaikuCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -373,6 +392,54 @@ class _OfficeStatus extends ConsumerWidget {
             ),
           ),
           TextButton(onPressed: open, child: const Text('UBAH')),
+        ],
+      ),
+    );
+  }
+}
+
+/// Ringkasan jam kerja dan jam server, dengan tombol ubah.
+class _ScheduleStatus extends ConsumerWidget {
+  const _ScheduleStatus();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(authControllerProvider).user!.company.schedule;
+    final z = s.zone.label;
+    return RaikuCard(
+      padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+      child: Row(
+        children: [
+          const Icon(Icons.schedule, color: Raiku.ink),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ServerTimeText(
+                  schedule: s,
+                  style: const TextStyle(
+                    color: Raiku.ink,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                Text(
+                  'MASUK ${WorkSchedule.format(s.clockInFrom)} · '
+                  'TELAT > ${WorkSchedule.format(s.lateAfter)} · '
+                  'PULANG ${WorkSchedule.format(s.clockOutFrom)} $z',
+                  style: Raiku.number.copyWith(
+                    fontSize: 12,
+                    color: Raiku.muted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: () => context.push('/admin/settings/schedule'),
+            child: const Text('UBAH'),
+          ),
         ],
       ),
     );

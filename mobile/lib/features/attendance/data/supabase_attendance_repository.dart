@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 import '../../../data/supabase/supabase_rows.dart';
 import '../../../services/face/face_policy.dart';
 import '../../auth/domain/app_user.dart';
+import '../../company/domain/work_schedule.dart';
 import '../domain/attendance_record.dart';
 import 'attendance_repository.dart';
 
@@ -157,8 +158,9 @@ class SupabaseAttendanceRepository implements AttendanceRepository {
   @override
   Future<List<AttendanceRow>> dailyReport(
     String companyId,
-    DateTime day,
-  ) async {
+    DateTime day, {
+    WorkSchedule schedule = const WorkSchedule(),
+  }) async {
     final staff = await _db
         .from('profiles')
         .select('employee_code, name, department')
@@ -174,6 +176,7 @@ class SupabaseAttendanceRepository implements AttendanceRepository {
           name: s['name'] as String,
           department: (s['department'] as String?) ?? '',
           day: day,
+          schedule: schedule,
           events: events
               .where((e) => e.employeeCode == s['employee_code'])
               .toList(),

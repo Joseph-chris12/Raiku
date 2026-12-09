@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../features/auth/domain/app_user.dart';
 import '../../features/company/domain/office_location.dart';
+import '../../features/company/domain/work_schedule.dart';
 
 /// Konversi baris tabel Supabase (`companies`, `profiles`) ke model aplikasi.
 
@@ -15,6 +16,7 @@ Company companyFromRow(Map<String, dynamic> r) {
   return Company(
     id: r['id'] as String,
     name: r['name'] as String,
+    schedule: WorkSchedule.fromRow(r),
     office: lat == null || lng == null
         ? null
         : OfficeLocation(
