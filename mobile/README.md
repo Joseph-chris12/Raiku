@@ -26,7 +26,10 @@ dan karyawannya sendiri; data tidak tercampur antar perusahaan.
    cocokkan wajah → kirim), riwayat hari ini. Absen ditolak kalau wajah tidak
    cocok, kalau selfie-nya sama dengan absen sebelumnya, atau kalau belum
    jamnya (lihat *Jam kerja dan jam server*). Halaman utama menampilkan jam
-   server dan jadwal absen perusahaan.
+   server dan jadwal absen perusahaan. Setelah absen tersimpan muncul **slip
+   absensi** (jam server, nama, jarak ke kantor, kemiripan wajah dari server,
+   kode slip) yang tertutup sendiri setelah 8 detik. Barcode di slip hanya
+   hiasan, tidak untuk dipindai.
 
 ## Jam kerja dan jam server
 
@@ -162,6 +165,20 @@ xcrun simctl location booted set -6.175392,106.827153
 Simulator tidak punya kamera; di build debug (dan mode mock) muncul tombol
 "Pilih selfie dari galeri (debug)" yang tetap melewati pencocokan wajah.
 Minimal iOS 16 (syarat ONNX Runtime).
+
+### APK Android
+
+Butuh Android SDK (`~/Library/Android/sdk`, bisa lewat Android Studio) dan
+JDK bawaan Android Studio.
+
+```bash
+flutter build apk --release --split-per-abi
+# build/app/outputs/flutter-apk/app-arm64-v8a-release.apk  ← untuk HP umumnya
+```
+
+Tanpa `--split-per-abi` hasilnya satu APK untuk semua prosesor (~160 MB).
+Saat ini APK release ditandatangani dengan kunci debug: cukup untuk dipasang
+langsung di HP, tetapi untuk Play Store perlu keystore sendiri.
 
 ## Versi web (Vercel)
 
